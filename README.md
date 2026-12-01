@@ -366,3 +366,11 @@ tar -xzf ~/backups/dab/uploads-XXXX.tar.gz -C ~/dab-uploads
 ```
 
 **Supervision** : `GET /api/health` répond `200 {"status":"ok"}` si la base répond et si le dossier des photos est accessible en écriture, sinon `503`. Pointez UptimeRobot (gratuit) sur `https://dab.api.gregory-lacroix-pf.com/api/health` (mot-clé attendu : `"ok"`) et sur la page d'accueil du site, avec alerte par e-mail.
+
+## Rappel « commande non finalisée » (avec accord du client)
+Un rappel qui cherche à convaincre d'acheter est de la **prospection commerciale** (CNIL) : il faut le **consentement préalable** du client. Au panier, une case **non cochée par défaut** (« Me rappeler par e-mail si je ne finalise pas ma commande ») envoie `reminderConsent: true` à `POST /api/orders`.
+- **SQL** (une fois) : `docs/sql-relance-panier.sql` (colonnes `reminder_consent`, `reminder_sent_at`, `locale` sur `shop_order`).
+- **Commande** : `php bin/console app:remind-abandoned --env=prod` (options `--after=120` minutes, `--within=48` heures, `--dry-run` pour voir sans envoyer). À planifier toutes les heures : `0 * * * * cd ~/dab.api && php bin/console app:remind-abandoned --env=prod >> ~/backups/dab/remind.log 2>&1`.
+- **Qui est relancé** : commandes **annulées faute de paiement** (page Stripe expirée), non payées, avec accord, jamais relancées, créées entre 2 h et 48 h avant ; pas si le client a payé une autre commande depuis ; seulement pour les pièces **encore publiées et en stock**. **Un seul** rappel par commande, ton neutre (ni remise, ni compte à rebours).
+- **Désinscription** : lien dans l'e-mail (`GET /api/orders/reminder/optout`, jeton signé avec `APP_SECRET`) ; retire l'accord de toutes les commandes de l'adresse.
+- Mentionnez ce traitement dans la politique de confidentialité (finalité : rappel unique de commande non finalisée ; base légale : consentement ; durée : 48 h).

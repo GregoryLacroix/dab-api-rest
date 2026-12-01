@@ -70,7 +70,8 @@ final class OrderService
 
         $order = (new Order())->setCustomer($input->name, $input->email)->setItems($items)->setTotalCents($total - $discount + $ship['cents'])->setUser($user)
             ->setShippingCost($ship['cents'], $ship['country'])
-            ->setDiscounts($applied['promo']?->getCode(), $applied['promoCents'], $applied['gift']?->getCode(), $applied['giftCents']);
+            ->setDiscounts($applied['promo']?->getCode(), $applied['promoCents'], $applied['gift']?->getCode(), $applied['giftCents'])
+            ->setReminderConsent($input->reminderConsent, $locale);
 
         // Réservation du stock + enregistrement de la commande dans UNE transaction : tout ou rien
         $conn = $this->em->getConnection();

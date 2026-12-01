@@ -136,4 +136,40 @@ class OrderRepository extends ServiceEntityRepository
             ->where('o.status IN (:s)')->setParameter('s', array_map(fn (OrderStatus $s) => $s->value, $statuses))
             ->getQuery()->getSingleScalarResult();
     }
+
+    /**
+     * Commandes à relancer : page de paiement expirée (annulée sans jamais avoir été payée), accord donné, pas encore relancées,
+     * entre $olderThan et $newerThan.
+     *
+     * @return Order[]
+     */
+    public function findReminderCandidates(\DateTimeImmutable $olderThan, \DateTimeImmutable $newerThan): array
+    {
+        return $this->createQueryBuilder('o')
+            ->where('o.status = :c')->andWhere('o.paidAt IS NULL')->andWhere('o.stripeSessionId IS NOT NULL')
+            ->andWhere('o.reminderConsent = true')->andWhere('o.reminderSentAt IS NULL')
+            ->andWhere('o.createdAt < :old')->andWhere('o.createdAt > :new')
+            ->setParameter('c', OrderStatus::Cancelled->value)
+            ->setParameter('old', $olderThan, Types::DATETIME_IMMUTABLE)->setParameter('new', $newerThan, Types::DATETIME_IMMUTABLE)
+            ->orderBy('o.id', 'ASC')->setMaxResults(200)
+            ->getQuery()->getResult();
+    }
+
+    /** Le client a-t-il passé (et payé) une commande depuis celle-ci ? Dans ce cas, inutile de le relancer. */
+    public function hasPaidSince(string $email, \DateTimeImmutable $since): bool
+    {
+        return (int) $this->createQueryBuilder('o')->select('COUNT(o.id)')
+            ->where('LOWER(o.customerEmail) = :e')->andWhere('o.paidAt IS NOT NULL')->andWhere('o.createdAt >= :since')
+            ->setParameter('e', mb_strtolower($email))->setParameter('since', $since, Types::DATETIME_IMMUTABLE)
+            ->getQuery()->getSingleScalarResult() > 0;
+    }
+
+    /** Désinscription : retire l'accord de toutes les commandes de cette adresse. */
+    public function withdrawReminderConsent(string $email): int
+    {
+        return (int) $this->createQueryBuilder('o')->update()
+            ->set('o.reminderConsent', 'false')
+            ->where('LOWER(o.customerEmail) = :e')->setParameter('e', mb_strtolower($email))
+            ->getQuery()->execute();
+    }
 }

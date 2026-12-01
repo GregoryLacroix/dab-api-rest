@@ -84,6 +84,49 @@ final class AppMailer
     }
 
     /** @return array{0: string, 1: string} lignes HTML et texte brut du récapitulatif */
+    /**
+     * Rappel unique « commande non finalisée » (envoyé seulement si le client a coché la case). Ton neutre : ni remise ni urgence.
+     * @param array<int, array{name: string, qty: int}> $lines articles encore disponibles
+     */
+    public function sendAbandonedReminder(Order $order, array $lines, string $cartUrl, string $optOutUrl): bool
+    {
+        $en = $order->getLocale() === 'en';
+        $name = $this->e($order->getCustomerName());
+        $list = '';
+        $textList = '';
+        foreach ($lines as $l) {
+            $list .= '<li>'.(int) $l['qty'].' × '.$this->e($l['name']).'</li>';
+            $textList .= '- '.(int) $l['qty'].' × '.$l['name']."\n";
+        }
+        if ($en) {
+            $title = 'Your order was not completed';
+            $intro = "Hello $name, you started an order on Les galets d’Ambre but the payment was not completed. Your items:";
+            $note = 'Each piece is hand-painted and unique: we cannot keep it reserved, so availability is not guaranteed.';
+            $cta = 'Go back to my cart';
+            $foot = 'You are receiving this single reminder because you ticked the box when ordering. ';
+            $stop = 'Do not want any reminder? Unsubscribe';
+            $subject = 'Your order on Les galets d’Ambre';
+            $textIntro = "Hello {$order->getCustomerName()}, you started an order on Les galets d’Ambre but the payment was not completed. Your items:";
+            $textFoot = "You are receiving this single reminder because you ticked the box when ordering.\nUnsubscribe: $optOutUrl";
+        } else {
+            $title = 'Votre commande n’a pas été finalisée';
+            $intro = "Bonjour $name, vous avez commencé une commande sur Les galets d’Ambre mais le paiement n’a pas abouti. Vos articles :";
+            $note = 'Chaque pièce est peinte à la main et unique : nous ne pouvons pas la garder en réserve, sa disponibilité n’est donc pas garantie.';
+            $cta = 'Retourner à mon panier';
+            $foot = 'Vous recevez ce rappel unique car vous avez coché la case lors de votre commande. ';
+            $stop = 'Ne plus recevoir de rappel : me désinscrire';
+            $subject = 'Votre commande sur Les galets d’Ambre';
+            $textIntro = "Bonjour {$order->getCustomerName()}, vous avez commencé une commande sur Les galets d’Ambre mais le paiement n’a pas abouti. Vos articles :";
+            $textFoot = "Vous recevez ce rappel unique car vous avez coché la case lors de votre commande.\nMe désinscrire : $optOutUrl";
+        }
+        $html = $this->layout($title, '<p>'.$intro.'</p><ul style="padding-left:20px">'.$list.'</ul><p style="font-size:14px">'.$note.'</p>'
+            .'<p style="margin:22px 0"><a href="'.$this->e($cartUrl).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none">'.$cta.'</a></p>'
+            .'<p style="font-size:12px;color:#6b5f50">'.$foot.'<a href="'.$this->e($optOutUrl).'">'.$stop.'</a></p>');
+        $text = "$textIntro\n\n$textList\n$cartUrl\n\n$textFoot\n";
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
+    }
+
     private function orderLines(Order $order): array
     {
         $html = '';

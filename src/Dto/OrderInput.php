@@ -17,6 +17,8 @@ final class OrderInput
     public bool $acceptTerms = false;
     /** @var string[] codes promo / carte cadeau saisis (au plus un de chaque) */
     public array $codes = [];
+    // Case facultative, non cochée par défaut : accord pour UN rappel par e-mail si la commande n'est pas finalisée
+    public bool $reminderConsent = false;
     /** Pays de livraison (code ISO à 2 lettres) : sert au calcul des frais de port */
     public string $country = 'FR';
 
@@ -27,6 +29,7 @@ final class OrderInput
         $in->name = is_string($c['name'] ?? null) ? trim($c['name']) : '';
         $in->email = is_string($c['email'] ?? null) ? mb_strtolower(trim($c['email'])) : '';
         $in->acceptTerms = filter_var($d['acceptTerms'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $in->reminderConsent = filter_var($d['reminderConsent'] ?? false, FILTER_VALIDATE_BOOLEAN);
         if (is_string($d['country'] ?? null) && preg_match('/^[A-Za-z]{2}$/', $d['country'])) {
             $in->country = strtoupper($d['country']);
         }

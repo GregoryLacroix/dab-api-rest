@@ -114,6 +114,18 @@ class Order
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $shippingAddress = null;
 
+    // Rappel « commande non finalisée » : envoyé UNE seule fois, et seulement si le client a coché la case au moment de commander
+    // (la relance qui cherche à convaincre d'acheter est de la prospection : consentement préalable obligatoire).
+    #[ORM\Column(options: ['default' => false])]
+    private bool $reminderConsent = false;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $reminderSentAt = null;
+
+    // Langue de la commande (fr / en) : sert aux e-mails envoyés plus tard
+    #[ORM\Column(length: 2, options: ['default' => 'fr'])]
+    private string $locale = 'fr';
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -128,6 +140,11 @@ class Order
     public function getCustomerName(): string { return $this->customerName; }
     public function getCustomerEmail(): string { return $this->customerEmail; }
     public function setCustomer(string $name, string $email): static { $this->customerName = $name; $this->customerEmail = $email; return $this; }
+    public function hasReminderConsent(): bool { return $this->reminderConsent; }
+    public function setReminderConsent(bool $consent, string $locale = 'fr'): static { $this->reminderConsent = $consent; $this->locale = $locale === 'en' ? 'en' : 'fr'; return $this; }
+    public function getReminderSentAt(): ?\DateTimeImmutable { return $this->reminderSentAt; }
+    public function markReminderSent(): static { $this->reminderSentAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC')); return $this; }
+    public function getLocale(): string { return $this->locale; }
     public function getItems(): array { return $this->items; }
     public function setItems(array $items): static { $this->items = array_values($items); return $this; }
     public function getTotalCents(): int { return $this->totalCents; }
