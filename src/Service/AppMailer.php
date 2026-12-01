@@ -8,6 +8,7 @@ use App\Entity\Product;
 use App\Entity\Order;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
+use App\Entity\Subscriber;
 use App\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -125,6 +126,67 @@ final class AppMailer
         $text = "$textIntro\n\n$textList\n$cartUrl\n\n$textFoot\n";
 
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
+    }
+
+    /** Lien de confirmation d'inscription à la newsletter (double confirmation) */
+    public function sendNewsletterConfirmation(Subscriber $s, string $confirmUrl): bool
+    {
+        $en = $s->getLang() === 'en';
+        $url = $this->e($confirmUrl);
+        if ($en) {
+            $subject = 'Confirm your subscription to our newsletter';
+            $html = $this->layout('One click to confirm', '<p>Thank you for your interest in Les galets d’Ambre! Please confirm your subscription to receive our news (new pieces, behind the scenes):</p>'
+                .'<p style="margin:22px 0"><a href="'.$url.'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none">Confirm my subscription</a></p>'
+                .'<p style="font-size:12px;color:#6b5f50">If you did not ask for this, simply ignore this e-mail: you will not be subscribed.</p>');
+            $text = "Please confirm your subscription to the Les galets d’Ambre newsletter:\n$confirmUrl\n\nIf you did not ask for this, ignore this e-mail.\n";
+        } else {
+            $subject = 'Confirmez votre inscription à notre newsletter';
+            $html = $this->layout('Un clic pour confirmer', '<p>Merci de votre intérêt pour Les galets d’Ambre ! Confirmez votre inscription pour recevoir nos nouveautés et coulisses :</p>'
+                .'<p style="margin:22px 0"><a href="'.$url.'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none">Confirmer mon inscription</a></p>'
+                .'<p style="font-size:12px;color:#6b5f50">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement ce message : vous ne serez pas inscrit(e).</p>');
+            $text = "Confirmez votre inscription à la newsletter de Les galets d’Ambre :\n$confirmUrl\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message.\n";
+        }
+
+        return $this->send($s->getEmail(), $s->getEmail(), $subject, $text, $html);
+    }
+
+    /**
+     * Un numéro de newsletter pour un abonné. $c = ['subject','body','buttonLabel','buttonUrl'] (déjà dans la bonne langue).
+     * Le lien de désinscription figure dans le message ET dans l'en-tête List-Unsubscribe (désinscription en un clic des messageries).
+     */
+    public function sendNewsletter(string $to, string $lang, array $c, string $unsubUrl, string $subjectPrefix = ''): bool
+    {
+        $en = $lang === 'en';
+        $button = '';
+        $textButton = '';
+        if (!empty($c['buttonLabel']) && !empty($c['buttonUrl'])) {
+            $button = '<p style="margin:22px 0"><a href="'.$this->e($c['buttonUrl']).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none">'.$this->e($c['buttonLabel']).'</a></p>';
+            $textButton = $c['buttonLabel'].' : '.$c['buttonUrl']."\n\n";
+        }
+        $foot = $en
+            ? 'You receive this e-mail because you subscribed to the Les galets d’Ambre newsletter. <a href="'.$this->e($unsubUrl).'">Unsubscribe</a>'
+            : 'Vous recevez ce message car vous êtes inscrit(e) à la newsletter de Les galets d’Ambre. <a href="'.$this->e($unsubUrl).'">Me désinscrire</a>';
+        $textFoot = ($en ? 'Unsubscribe: ' : 'Me désinscrire : ').$unsubUrl;
+        $html = $this->layout($this->e($c['subject']), $this->richText($c['body']).$button.'<p style="font-size:12px;color:#6b5f50;margin-top:24px">'.$foot.'</p>');
+        $text = $c['body']."\n\n".$textButton.$textFoot."\n";
+
+        return $this->send($to, $to, $subjectPrefix.$c['subject'], $text, $html, null, null, [
+            'List-Unsubscribe' => '<'.$unsubUrl.'>',
+            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+        ]);
+    }
+
+    /** Texte saisi dans le back-office -> HTML sûr : paragraphes (ligne vide), retours à la ligne, adresses http(s) cliquables */
+    private function richText(string $text): string
+    {
+        $out = '';
+        foreach (preg_split("/\n{2,}/", trim(str_replace("\r\n", "\n", $text))) ?: [] as $para) {
+            $h = $this->e($para);
+            $h = preg_replace('~(https?://[^\s<]+)~i', '<a href="$1">$1</a>', $h) ?? $h;
+            $out .= '<p>'.nl2br($h, false).'</p>';
+        }
+
+        return $out;
     }
 
     private function orderLines(Order $order): array
@@ -407,7 +469,7 @@ final class AppMailer
     }
 
     /** @param array{0: string, 1: string}|null $pdf [contenu, nom du fichier] : PDF joint au message */
-    private function send(string $to, string $toName, string $subject, string $text, string $html, ?Address $replyTo = null, ?array $pdf = null): bool
+    private function send(string $to, string $toName, string $subject, string $text, string $html, ?Address $replyTo = null, ?array $pdf = null, array $headers = []): bool
     {
         try {
             $email = (new Email())
@@ -416,6 +478,9 @@ final class AppMailer
                 ->subject($subject)->text($text)->html($html);
             if ($replyTo !== null) {
                 $email->replyTo($replyTo);
+            }
+            foreach ($headers as $name => $value) {
+                $email->getHeaders()->addTextHeader($name, $value);
             }
             if ($pdf !== null) {
                 $email->attach($pdf[0], $pdf[1], 'application/pdf');

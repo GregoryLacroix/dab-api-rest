@@ -57,6 +57,11 @@ framework:
             policy: sliding_window
             limit: 15
             interval: '10 minutes'
+        # Inscription à la newsletter (par adresse IP)
+        newsletter:
+            policy: sliding_window
+            limit: 6
+            interval: '1 hour'
         # Inscription « prévenez-moi » (retour en stock)
         stock_alert:
             policy: sliding_window
