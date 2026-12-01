@@ -27,6 +27,8 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         'features' => ['quotes' => true],
+        // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
+        'giftWrap' => ['enabled' => false, 'price' => 3.0],
         // Bandeau de réassurance (accueil) et liste courte (fiche produit) : 4 éléments ; un titre vide masque l'élément
         'trust' => [
             'enabled' => true,
@@ -94,6 +96,14 @@ final class SiteContent
         $saved = $this->em->find(Setting::class, self::KEY)?->getValue() ?? [];
 
         return array_replace(self::DEFAULTS, $saved);
+    }
+
+    /** Prix de l'emballage cadeau en centimes, ou null s'il n'est pas proposé */
+    public function giftWrapCents(): ?int
+    {
+        $g = $this->get()['giftWrap'] ?? [];
+
+        return !empty($g['enabled']) ? (int) round(((float) ($g['price'] ?? 0)) * 100) : null;
     }
 
     /** @param array<string, mixed> $input clés de premier niveau à remplacer ; les autres sont conservées */
@@ -211,6 +221,13 @@ final class SiteContent
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'features' => new Assert\Collection(fields: [
                 'quotes' => new Assert\Type('bool', message: 'Booléen attendu.'),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'giftWrap' => new Assert\Collection(fields: [
+                'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'price' => [
+                    new Assert\Type(type: ['int', 'float'], message: 'Nombre attendu.'),
+                    new Assert\Range(min: 0, max: 50, notInRangeMessage: 'Prix compris entre {{ min }} et {{ max }} €.'),
+                ],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'storyView' => new Assert\Collection(fields: [
                 'mode' => new Assert\Choice(choices: ['animation', 'photos'], message: 'Mode invalide (animation ou photos).'),

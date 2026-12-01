@@ -174,6 +174,7 @@ final class ProductController extends ApiController
             ->setHeightCm($input->heightCm)
             ->setDepthCm($input->depthCm)
             ->setWeightG($input->weightG)
+            ->setCustomization($input->customName, $input->customColors, Money::toCents($input->customSurcharge))
             ->setImages($input->cleanImages());
         if ($input->stock !== null) {
             $product->setStock($input->stock);

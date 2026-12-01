@@ -19,6 +19,9 @@ final class OrderInput
     public array $codes = [];
     // Case facultative, non cochée par défaut : accord pour UN rappel par e-mail si la commande n'est pas finalisée
     public bool $reminderConsent = false;
+    // Emballage cadeau (option payante) et petit message joint (300 caractères maximum)
+    public bool $giftWrap = false;
+    public string $giftMessage = '';
     /** Pays de livraison (code ISO à 2 lettres) : sert au calcul des frais de port */
     public string $country = 'FR';
 
@@ -29,6 +32,8 @@ final class OrderInput
         $in->name = is_string($c['name'] ?? null) ? trim($c['name']) : '';
         $in->email = is_string($c['email'] ?? null) ? mb_strtolower(trim($c['email'])) : '';
         $in->acceptTerms = filter_var($d['acceptTerms'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $in->giftWrap = filter_var($d['giftWrap'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $in->giftMessage = is_string($d['giftMessage'] ?? null) ? trim((string) preg_replace('/[^\P{Cc}\n]+/u', '', str_replace("\r\n", "\n", $d['giftMessage']))) : '';
         $in->reminderConsent = filter_var($d['reminderConsent'] ?? false, FILTER_VALIDATE_BOOLEAN);
         if (is_string($d['country'] ?? null) && preg_match('/^[A-Za-z]{2}$/', $d['country'])) {
             $in->country = strtoupper($d['country']);
@@ -41,7 +46,9 @@ final class OrderInput
         $rows = is_array($d['items'] ?? null) ? array_values($d['items']) : [];
         foreach ($rows as $r) {
             $r = is_array($r) ? $r : [];
-            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null];
+            $c = is_array($r['custom'] ?? null) ? $r['custom'] : [];
+            $clean = fn (mixed $v): ?string => is_string($v) && trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v)) !== '' ? trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v))) : null;
+            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => ['name' => $clean($c['name'] ?? null), 'color' => $clean($c['color'] ?? null)]];
         }
 
         return $in;
@@ -62,6 +69,9 @@ final class OrderInput
         }
         if (!$this->acceptTerms) {
             $fail('acceptTerms', 'Veuillez accepter les conditions générales de vente pour commander.');
+        }
+        if (mb_strlen($this->giftMessage) > 300) {
+            $fail('giftMessage', 'Le message est trop long (300 caractères maximum).');
         }
         if ($this->items === []) {
             $fail('items', 'Votre panier est vide.');

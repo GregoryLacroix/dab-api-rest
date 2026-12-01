@@ -57,11 +57,13 @@ final class AppMailer
             '<p>'.$intro.'</p><table style="border-collapse:collapse;font-size:15px">'.$lines
             .'<tr><td style="padding-top:10px"><strong>Total</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
             .($address === [] ? '' : '<p style="margin-top:20px"><strong>Adresse de livraison</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .$this->giftMessageHtml($order)
             .($paid ? '<p style="font-size:13px;color:#6b5f50">Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.</p>' : ''));
         $text = "Merci pour votre commande, {$order->getCustomerName()} !\n"
             .($paid ? "Nous avons bien reçu votre paiement. Commande {$order->getReference()} confirmée.\n" : "Commande {$order->getReference()}\n")
             ."\n$textLines\nTotal : $total\n"
-            .($address === [] ? '' : "\nAdresse de livraison :\n".implode("\n", $address)."\n");
+            .($address === [] ? '' : "\nAdresse de livraison :\n".implode("\n", $address)."\n")
+            .$this->giftMessageText($order);
 
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Votre commande '.$order->getReference(), $text, $html, null, $invoicePdf);
     }
@@ -76,15 +78,16 @@ final class AppMailer
             '<p><strong>'.$this->e($order->getCustomerName()).'</strong> &lt;'.$this->e($order->getCustomerEmail()).'&gt;</p>'
             .'<table style="border-collapse:collapse;font-size:15px">'.$lines
             .'<tr><td style="padding-top:10px"><strong>Total payé</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>À expédier à</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>'));
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>À expédier à</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .$this->giftMessageHtml($order));
         $text = "Nouvelle commande payée {$order->getReference()}\n{$order->getCustomerName()} <{$order->getCustomerEmail()}>\n\n$textLines\nTotal payé : $total\n"
-            .($address === [] ? '' : "\nÀ expédier à :\n".implode("\n", $address)."\n");
+            .($address === [] ? '' : "\nÀ expédier à :\n".implode("\n", $address)."\n")
+            .$this->giftMessageText($order);
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Commande payée] '.$order->getReference().' – '.$total, $text, $html,
             new Address($order->getCustomerEmail(), $order->getCustomerName()));
     }
 
-    /** @return array{0: string, 1: string} lignes HTML et texte brut du récapitulatif */
     /**
      * Rappel unique « commande non finalisée » (envoyé seulement si le client a coché la case). Ton neutre : ni remise ni urgence.
      * @param array<int, array{name: string, qty: int}> $lines articles encore disponibles
@@ -189,13 +192,36 @@ final class AppMailer
         return $out;
     }
 
+    /** Petit message à glisser dans le colis cadeau (affiché seulement s'il y en a un) */
+    private function giftMessageHtml(Order $order): string
+    {
+        if (!$order->hasGiftWrap() || $order->getGiftMessage() === null) {
+            return '';
+        }
+
+        return '<p style="margin-top:20px"><strong>Message cadeau</strong></p><p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($order->getGiftMessage()).'</p>';
+    }
+
+    private function giftMessageText(Order $order): string
+    {
+        return ($order->hasGiftWrap() && $order->getGiftMessage() !== null) ? "\nMessage cadeau :\n".$order->getGiftMessage()."\n" : '';
+    }
+
+    /** @return array{0: string, 1: string} lignes HTML et texte brut du récapitulatif */
     private function orderLines(Order $order): array
     {
         $html = '';
         $text = '';
         foreach ($order->getItems() as $i) {
-            $html .= '<tr><td style="padding:4px 12px 4px 0">'.(int) $i['qty'].' × '.$this->e((string) $i['name']).'</td><td style="text-align:right">'.$this->eur($i['price'] * $i['qty']).'</td></tr>';
-            $text .= "- {$i['qty']} x {$i['name']} : ".$this->eur($i['price'] * $i['qty'])."\n";
+            $summary = trim((string) ($i['custom']['summary'] ?? ''));
+            $html .= '<tr><td style="padding:4px 12px 4px 0">'.(int) $i['qty'].' × '.$this->e((string) $i['name'])
+                .($summary !== '' ? '<br><span style="font-size:13px;color:#6b5f50">'.$this->e($summary).'</span>' : '').'</td><td style="text-align:right">'.$this->eur($i['price'] * $i['qty']).'</td></tr>';
+            $text .= "- {$i['qty']} x {$i['name']}".($summary !== '' ? " ($summary)" : '').' : '.$this->eur($i['price'] * $i['qty'])."\n";
+        }
+        if ($order->hasGiftWrap()) {
+            $price = $order->getGiftWrapCents() > 0 ? $this->eur($order->getGiftWrapCents() / 100) : 'offert';
+            $html .= '<tr><td style="padding:4px 12px 4px 0">Emballage cadeau</td><td style="text-align:right">'.$price.'</td></tr>';
+            $text .= "- Emballage cadeau : $price\n";
         }
         foreach ([['Code promo '.$order->getPromoCode(), $order->getPromoCents()], ['Carte cadeau', $order->getGiftCents()]] as [$label, $cents]) {
             if ($cents > 0) {

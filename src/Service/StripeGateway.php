@@ -58,12 +58,27 @@ final class StripeGateway
 
         $lines = [];
         foreach ($order->getItems() as $item) {
+            $productData = ['name' => (string) $item['name']];
+            $summary = trim((string) ($item['custom']['summary'] ?? ''));
+            if ($summary !== '') {
+                $productData['description'] = mb_substr($summary, 0, 300); // options choisies (texte, couleur) visibles sur la page de paiement
+            }
             $lines[] = [
                 'quantity' => (int) $item['qty'],
                 'price_data' => [
                     'currency' => 'eur',
                     'unit_amount' => Money::toCents($item['price']),
-                    'product_data' => ['name' => (string) $item['name']],
+                    'product_data' => $productData,
+                ],
+            ];
+        }
+        if ($order->hasGiftWrap() && $order->getGiftWrapCents() > 0) {
+            $lines[] = [
+                'quantity' => 1,
+                'price_data' => [
+                    'currency' => 'eur',
+                    'unit_amount' => $order->getGiftWrapCents(),
+                    'product_data' => ['name' => $lang === 'en' ? 'Gift wrapping' : 'Emballage cadeau'],
                 ],
             ];
         }

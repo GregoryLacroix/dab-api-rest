@@ -161,7 +161,16 @@ final class InvoiceService
             $unitCents = (int) round(((float) $item['price']) * 100);
             $lineCents = $unitCents * $qty;
             $itemsCents += $lineCents;
-            $this->row($pdf, $x, $w, (string) $item['name'], (string) $qty, $this->eur($sign * $unitCents), $this->eur($sign * $lineCents));
+            $label = (string) $item['name'];
+            $summary = trim((string) ($item['custom']['summary'] ?? ''));
+            if ($summary !== '') {
+                $label .= ' ('.$summary.')';
+            }
+            $this->row($pdf, $x, $w, $label, (string) $qty, $this->eur($sign * $unitCents), $this->eur($sign * $lineCents));
+        }
+        // Emballage cadeau (option payante)
+        if ($order->hasGiftWrap() && $order->getGiftWrapCents() > 0) {
+            $this->row($pdf, $x, $w, 'Emballage cadeau', '1', $this->eur($sign * $order->getGiftWrapCents()), $this->eur($sign * $order->getGiftWrapCents()));
         }
         // Remises (code promo, carte cadeau) : lignes négatives
         if ($order->getPromoCents() > 0) {
@@ -172,7 +181,7 @@ final class InvoiceService
             $this->row($pdf, $x, $w, 'Carte cadeau', '1', $this->eur(-$sign * $order->getGiftCents()), $this->eur(-$sign * $order->getGiftCents()));
         }
         // Frais de port éventuels : différence entre le total encaissé et le total des articles (remises déduites)
-        $shippingCents = $order->getTotalCents() - ($itemsCents - $order->getDiscountCents());
+        $shippingCents = $order->getTotalCents() - ($itemsCents - $order->getDiscountCents()) - $order->getGiftWrapCents();
         if ($shippingCents > 0) {
             $this->row($pdf, $x, $w, 'Livraison', '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
         }

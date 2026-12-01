@@ -55,6 +55,13 @@ final class ProductInput
     #[Assert\Length(max: 5000, maxMessage: 'La description anglaise est trop longue (5000 caractères maximum).')]
     public ?string $descriptionEn = null;
 
+    // Personnalisation : texte à peindre (prénom…) et/ou couleurs au choix (au plus 12), supplément en euros
+    public bool $customName = false;
+    /** @var array<int, array{fr: string, en: string}> */
+    public array $customColors = [];
+    #[Assert\Range(min: 0, max: 500, notInRangeMessage: 'Supplément invalide (de 0 à 500 €).')]
+    public float $customSurcharge = 0.0;
+
     /** @var array<int, mixed> */
     public array $images = [];
 
@@ -74,6 +81,22 @@ final class ProductInput
             // Valeur non numérique -> -1 : refusée par la contrainte ci-dessus
             $in->stock = (is_int($stock) || (is_string($stock) && ctype_digit(trim($stock)))) ? (int) $stock : -1;
         }
+
+        $in->customName = filter_var($d['customName'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        foreach (is_array($d['customColors'] ?? null) ? array_slice($d['customColors'], 0, 12) : [] as $c) {
+            $fr = is_array($c) ? ($c['fr'] ?? null) : $c;
+            $en = is_array($c) ? ($c['en'] ?? null) : null;
+            if (is_string($fr) && trim($fr) !== '') {
+                $fr = mb_substr(trim($fr), 0, 40);
+                $in->customColors[] = ['fr' => $fr, 'en' => is_string($en) && trim($en) !== '' ? mb_substr(trim($en), 0, 40) : $fr];
+            }
+        }
+        $sur = $d['customSurcharge'] ?? null;
+        if (is_string($sur)) {
+            $sur = str_replace(',', '.', trim($sur));
+        }
+        // vide -> 0 ; texte non numérique -> -1 (refusé par la contrainte de plage)
+        $in->customSurcharge = ($sur === null || $sur === '') ? 0.0 : (is_numeric($sur) ? round((float) $sur, 2) : -1.0);
 
         $en = is_array($d['translations']['en'] ?? null) ? $d['translations']['en'] : [];
         $in->nameEn = is_string($en['name'] ?? null) && trim($en['name']) !== '' ? trim($en['name']) : null;

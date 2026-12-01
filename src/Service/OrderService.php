@@ -7,6 +7,7 @@ use App\Dto\PlacedOrder;
 use App\Entity\Money;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
+use App\Entity\Product;
 use App\Entity\User;
 use App\Repository\ProductRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,6 +24,7 @@ final class OrderService
         private readonly StockService $stock,
         private readonly DiscountService $discounts,
         private readonly ShippingService $shipping,
+        private readonly SiteContent $content,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -34,10 +36,14 @@ final class OrderService
      */
     public function create(OrderInput $input, ?User $user, string $locale = 'fr'): PlacedOrder
     {
-        // Regroupe les lignes d'un même produit
+        // Regroupe les lignes : même produit ET mêmes options de personnalisation = une seule ligne
         $qtyById = [];
         $firstIndex = [];
+        $lines = [];
         foreach ($input->items as $i => $row) {
+            $key = $row['productId'].'|'.md5((string) json_encode($row['custom'] ?? []));
+            $lines[$key] ??= ['productId' => $row['productId'], 'qty' => 0, 'custom' => $row['custom'] ?? [], 'index' => $i];
+            $lines[$key]['qty'] += $row['qty'];
             $qtyById[$row['productId']] = ($qtyById[$row['productId']] ?? 0) + $row['qty'];
             $firstIndex[$row['productId']] ??= $i;
         }
@@ -46,15 +52,23 @@ final class OrderService
         $items = [];
         $total = 0;
         foreach ($qtyById as $id => $qty) {
-            $product = $products[$id] ?? null;
-            if ($product === null) {
+            if (!isset($products[$id])) {
                 throw new ValidationFailedException(["items.{$firstIndex[$id]}.productId" => 'Ce produit n’est plus disponible.']);
             }
             if ($qty > 99) {
                 throw new ValidationFailedException(["items.{$firstIndex[$id]}.qty" => 'Quantité invalide (de 1 à 99).']);
             }
-            $items[] = ['productId' => $id, 'name' => $product->getName(), 'price' => Money::fromCents($product->getPriceCents()), 'qty' => $qty];
-            $total += $product->getPriceCents() * $qty;
+        }
+        foreach ($lines as $line) {
+            $product = $products[$line['productId']];
+            [$extraCents, $custom] = $this->personalize($product, $line['custom'], $locale, $line['index']);
+            $unitCents = $product->getPriceCents() + $extraCents;
+            $item = ['productId' => $line['productId'], 'name' => $product->getName(), 'price' => Money::fromCents($unitCents), 'qty' => $line['qty']];
+            if ($custom !== null) {
+                $item['custom'] = $custom;
+            }
+            $items[] = $item;
+            $total += $unitCents * $line['qty'];
         }
 
         if ($this->stripe->isEnabled() && $total < StripeGateway::MIN_CENTS) {
@@ -68,9 +82,20 @@ final class OrderService
         // Frais de port : tarif selon le poids du colis et le pays, calculé ici (jamais lu dans la requête)
         $ship = $this->shipping->quote($this->shipping->weightOf($qtyById, $products), $total - $discount, $input->country);
 
-        $order = (new Order())->setCustomer($input->name, $input->email)->setItems($items)->setTotalCents($total - $discount + $ship['cents'])->setUser($user)
+        // Emballage cadeau : prix fixé dans le back-office (jamais lu dans la requête)
+        $giftWrapCents = 0;
+        if ($input->giftWrap) {
+            $price = $this->content->giftWrapCents();
+            if ($price === null) {
+                throw new ValidationFailedException(['giftWrap' => 'L’emballage cadeau n’est pas proposé pour le moment.']);
+            }
+            $giftWrapCents = $price;
+        }
+
+        $order = (new Order())->setCustomer($input->name, $input->email)->setItems($items)->setTotalCents($total - $discount + $ship['cents'] + $giftWrapCents)->setUser($user)
             ->setShippingCost($ship['cents'], $ship['country'])
             ->setDiscounts($applied['promo']?->getCode(), $applied['promoCents'], $applied['gift']?->getCode(), $applied['giftCents'])
+            ->setGiftWrap($input->giftWrap, $giftWrapCents, $input->giftMessage)
             ->setReminderConsent($input->reminderConsent, $locale);
 
         // Réservation du stock + enregistrement de la commande dans UNE transaction : tout ou rien
@@ -111,5 +136,71 @@ final class OrderService
 
         // L'e-mail de confirmation part quand le paiement est confirmé (PaymentService), pas maintenant.
         return new PlacedOrder($order, $session['url']);
+    }
+
+    /**
+     * Options de personnalisation d'une ligne : [supplément en centimes, options enregistrées avec la commande ou null].
+     * Le client ne choisit que parmi ce que le produit propose ; le supplément vient de la base.
+     *
+     * @param array{name?: ?string, color?: ?string} $custom
+     * @return array{0: int, 1: ?array{name: ?string, color: ?string, summary: string}}
+     */
+    private function personalize(Product $product, array $custom, string $locale, int $index): array
+    {
+        $en = $locale === 'en';
+        $name = $custom['name'] ?? null;
+        $color = $custom['color'] ?? null;
+
+        if (!$product->isCustomizable()) {
+            if ($name !== null || $color !== null) {
+                throw new ValidationFailedException(["items.$index.custom" => 'Ce produit n’est pas personnalisable.']);
+            }
+
+            return [0, null];
+        }
+
+        $errors = [];
+        if ($product->hasCustomName()) {
+            if ($name === null) {
+                $errors["items.$index.custom.name"] = 'Indiquez le texte à peindre.';
+            } elseif (mb_strlen($name) > 30) {
+                $errors["items.$index.custom.name"] = 'Le texte est trop long (30 caractères maximum).';
+            }
+        } else {
+            $name = null;
+        }
+
+        $colorLabel = null;
+        if ($product->getCustomColors() !== []) {
+            if ($color === null) {
+                $errors["items.$index.custom.color"] = 'Choisissez une couleur.';
+            } else {
+                foreach ($product->getCustomColors() as $c) {
+                    if (mb_strtolower($color) === mb_strtolower($c['fr']) || mb_strtolower($color) === mb_strtolower($c['en'])) {
+                        $color = $c['fr'];
+                        $colorLabel = $en ? $c['en'] : $c['fr'];
+                        break;
+                    }
+                }
+                if ($colorLabel === null) {
+                    $errors["items.$index.custom.color"] = 'Cette couleur n’est pas proposée.';
+                }
+            }
+        } else {
+            $color = null;
+        }
+        if ($errors !== []) {
+            throw new ValidationFailedException($errors);
+        }
+
+        $parts = [];
+        if ($name !== null) {
+            $parts[] = ($en ? 'Text: ' : 'Texte : ').$name;
+        }
+        if ($colorLabel !== null) {
+            $parts[] = ($en ? 'Colour: ' : 'Couleur : ').$colorLabel;
+        }
+
+        return [$product->getCustomSurchargeCents(), ['name' => $name, 'color' => $color, 'summary' => implode(' · ', $parts)]];
     }
 }

@@ -57,6 +57,17 @@ class Product
     #[ORM\Column(nullable: true)]
     private ?int $weightG = null;
 
+    // Personnalisation : prénom / texte à peindre et/ou choix d'une couleur, avec un supplément éventuel (centimes)
+    #[ORM\Column(options: ['default' => false])]
+    private bool $customName = false;
+
+    /** @var array<int, array{fr: string, en: string}> */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $customColors = null;
+
+    #[ORM\Column(options: ['default' => 0])]
+    private int $customSurchargeCents = 0;
+
     /** @var array<int, array{src?: string, tone?: string, alt: string}> */
     #[ORM\Column(type: Types::JSON)]
     private array $images = [];
@@ -111,6 +122,22 @@ class Product
     public function setDepthCm(?float $v): static { $this->depthCm = $v; return $this; }
     public function getWeightG(): ?int { return $this->weightG; }
     public function setWeightG(?int $v): static { $this->weightG = $v; return $this; }
+    public function hasCustomName(): bool { return $this->customName; }
+    /** @return array<int, array{fr: string, en: string}> */
+    public function getCustomColors(): array { return $this->customColors ?? []; }
+    public function getCustomSurchargeCents(): int { return $this->customSurchargeCents; }
+    /** Prix unitaire à payer : prix + supplément de personnalisation (si le produit est personnalisable) */
+    public function getUnitCents(): int { return $this->priceCents + ($this->isCustomizable() ? $this->customSurchargeCents : 0); }
+    public function isCustomizable(): bool { return $this->customName || $this->getCustomColors() !== []; }
+    /** @param array<int, array{fr: string, en: string}> $colors */
+    public function setCustomization(bool $name, array $colors, int $surchargeCents): static
+    {
+        $this->customName = $name;
+        $this->customColors = $colors === [] ? null : array_values($colors);
+        $this->customSurchargeCents = max(0, $surchargeCents);
+
+        return $this;
+    }
     public function getImages(): array { return $this->images; }
     public function setImages(array $images): static { $this->images = array_values($images); return $this; }
 
@@ -130,6 +157,9 @@ class Product
             'heightCm' => $this->heightCm,
             'depthCm' => $this->depthCm,
             'weightG' => $this->weightG,
+            'customName' => $this->customName,
+            'customColors' => $this->getCustomColors(),
+            'customSurcharge' => Money::fromCents($this->customSurchargeCents),
             'images' => $this->images,
         ] + ($this->translations() === [] ? [] : ['translations' => $this->translations()]);
     }

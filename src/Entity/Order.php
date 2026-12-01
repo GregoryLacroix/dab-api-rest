@@ -122,6 +122,16 @@ class Order
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $reminderSentAt = null;
 
+    // Emballage cadeau (option payante) et petit message joint
+    #[ORM\Column(options: ['default' => false])]
+    private bool $giftWrap = false;
+
+    #[ORM\Column(options: ['default' => 0])]
+    private int $giftWrapCents = 0;
+
+    #[ORM\Column(length: 300, nullable: true)]
+    private ?string $giftMessage = null;
+
     // Langue de la commande (fr / en) : sert aux e-mails envoyés plus tard
     #[ORM\Column(length: 2, options: ['default' => 'fr'])]
     private string $locale = 'fr';
@@ -145,6 +155,17 @@ class Order
     public function getReminderSentAt(): ?\DateTimeImmutable { return $this->reminderSentAt; }
     public function markReminderSent(): static { $this->reminderSentAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC')); return $this; }
     public function getLocale(): string { return $this->locale; }
+    public function hasGiftWrap(): bool { return $this->giftWrap; }
+    public function getGiftWrapCents(): int { return $this->giftWrapCents; }
+    public function getGiftMessage(): ?string { return $this->giftMessage; }
+    public function setGiftWrap(bool $wrap, int $cents, ?string $message): static
+    {
+        $this->giftWrap = $wrap;
+        $this->giftWrapCents = $wrap ? max(0, $cents) : 0;
+        $this->giftMessage = $wrap && $message !== null && $message !== '' ? $message : null;
+
+        return $this;
+    }
     public function getItems(): array { return $this->items; }
     public function setItems(array $items): static { $this->items = array_values($items); return $this; }
     public function getTotalCents(): int { return $this->totalCents; }
@@ -230,6 +251,7 @@ class Order
             ],
             'customer' => ['name' => $this->customerName, 'email' => $this->customerEmail],
             'items' => $this->items,
+            'giftWrap' => $this->giftWrap ? ['amount' => Money::fromCents($this->giftWrapCents), 'message' => $this->giftMessage] : null,
             // Paiement en ligne (online = commande passée via Stripe) et adresse de livraison saisie chez Stripe
             'payment' => [
                 'online' => $this->stripeSessionId !== null,

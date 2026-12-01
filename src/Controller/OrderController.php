@@ -99,7 +99,7 @@ final class OrderController extends ApiController
             'reference' => $order->getReference(),
             'date' => $order->toArray()['date'],
             'status' => $order->getStatus()->value,
-            'items' => array_map(static fn (array $i) => ['name' => $i['name'], 'qty' => $i['qty']], $order->getItems()),
+            'items' => array_map(static fn (array $i) => ['name' => $i['name'].(($i['custom']['summary'] ?? '') !== '' ? ' ('.$i['custom']['summary'].')' : ''), 'qty' => $i['qty']], $order->getItems()),
             'tracking' => $order->toArray()['tracking'] === null ? null : [
                 'carrier' => $order->getCarrier(), 'number' => $order->getTrackingNumber(), 'url' => $url,
                 'shippedAt' => $order->toArray()['tracking']['shippedAt'],

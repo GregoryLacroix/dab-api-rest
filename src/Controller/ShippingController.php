@@ -50,7 +50,7 @@ final class ShippingController extends ApiController
         $items = 0;
         foreach ($qty as $id => $n) {
             if (isset($found[$id])) {
-                $items += $found[$id]->getPriceCents() * $n;
+                $items += $found[$id]->getUnitCents() * $n;
             }
         }
         // Remise éventuelle : elle compte pour le seuil de livraison offerte (un code invalide est simplement ignoré ici)

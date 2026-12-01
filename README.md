@@ -385,3 +385,9 @@ Un rappel qui cherche à convaincre d'acheter est de la **prospection commercial
 
 ## Produits associés
 `GET /api/products/{id}/related?limit=4` (public, 1 à 8) → `{ data: [produit…] }` : autres produits **publiés et en stock**, même catégorie d'abord puis les plus récents des autres catégories. Réponse mise en cache 60 s. 404 si le produit n'existe pas ou est en brouillon (sauf administrateur). Aucune migration SQL.
+
+## Emballage cadeau et personnalisation
+- **SQL** (une fois) : `docs/sql-cadeau-personnalisation.sql` (colonnes `gift_wrap`, `gift_wrap_cents`, `gift_message` sur `shop_order` ; `custom_name`, `custom_colors`, `custom_surcharge_cents` sur `product`), puis `cache:clear`.
+- **Emballage cadeau** : clé de contenu `giftWrap` (`enabled`, `price` en euros, 0 à 50 ; réglable dans « Contenu du site »). `POST /api/orders` accepte `giftWrap: true` et `giftMessage` (300 caractères) ; le prix est fixé par le serveur et ajouté au total, comme ligne « Emballage cadeau » de la page Stripe, de la facture et des e-mails. Le message apparaît dans l'e-mail « nouvelle commande payée » et dans le back-office.
+- **Personnalisation** : par produit, `customName` (texte à peindre, 30 caractères), `customColors` (liste `{fr, en}`, 12 au plus), `customSurcharge` (supplément en euros, ajouté au prix unitaire de la ligne). Le panier envoie `items[].custom = { name, color }` ; le serveur vérifie que le produit propose ces options et que la couleur fait partie de la liste, puis enregistre `custom.summary` avec la ligne de commande (affiché sur la page Stripe, la facture, les e-mails et le suivi). Deux lignes du même produit avec des options différentes restent deux lignes ; le stock est décompté par produit.
+- Droit de rétractation : une pièce fabriquée selon les indications du client en est exclue (art. L221-28 3° du Code de la consommation) ; à mentionner dans les CGV (voir le texte affiché sur la fiche produit).

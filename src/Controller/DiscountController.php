@@ -58,7 +58,7 @@ final class DiscountController extends ApiController
         $items = 0;
         foreach ($qty as $id => $n) {
             if (isset($found[$id])) {
-                $items += $found[$id]->getPriceCents() * $n;
+                $items += $found[$id]->getUnitCents() * $n;
             }
         }
         $codes = array_values(array_filter(\is_array($body['codes'] ?? null) ? array_slice($body['codes'], 0, 2) : [], 'is_string'));
