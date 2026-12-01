@@ -45,6 +45,29 @@ class ProductRepository extends ServiceEntityRepository
         return $qb;
     }
 
+    /**
+     * Produits associés : d'abord la même catégorie, puis les autres, toujours publiés et en stock, les plus récents d'abord.
+     *
+     * @return Product[]
+     */
+    public function findRelated(Product $product, int $limit = 4): array
+    {
+        $base = fn () => $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')
+            ->andWhere('p.id <> :id')->setParameter('id', $product->getId())->orderBy('p.id', 'DESC');
+
+        $same = $base()->andWhere('IDENTITY(p.category) = :cat')->setParameter('cat', $product->getCategory()->getId())
+            ->setMaxResults($limit)->getQuery()->getResult();
+        if (\count($same) >= $limit) {
+            return $same;
+        }
+        $exclude = array_merge([$product->getId()], array_map(static fn (Product $p) => $p->getId(), $same));
+        $others = $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')
+            ->andWhere('p.id NOT IN (:ex)')->setParameter('ex', $exclude)->orderBy('p.id', 'DESC')
+            ->setMaxResults($limit - \count($same))->getQuery()->getResult();
+
+        return array_merge($same, $others);
+    }
+
     /** @return Product[] */
     public function findPublished(): array
     {

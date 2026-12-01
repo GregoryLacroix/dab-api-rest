@@ -67,6 +67,21 @@ final class ProductController extends ApiController
         return new JsonResponse($product->toArray());
     }
 
+    // « Vous aimerez aussi » : jusqu'à 4 autres produits publiés et en stock (même catégorie d'abord) -> { data: [...] }
+    #[Route('/{id}/related', name: 'api_products_related', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function related(int $id, Request $request): JsonResponse
+    {
+        $product = $this->products->find($id);
+        if ($product === null || (!$product->isPublished() && !$this->isGranted('ROLE_ADMIN'))) {
+            throw new NotFoundHttpException();
+        }
+        $limit = min(8, max(1, (int) $request->query->get('limit', 4)));
+        $res = new JsonResponse(['data' => array_map(fn (Product $p) => $p->toArray(), $this->products->findRelated($product, $limit))]);
+        $res->headers->set('Cache-Control', 'public, max-age=60');
+
+        return $res;
+    }
+
     #[Route('', name: 'api_products_create', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
     public function create(Request $request): JsonResponse
