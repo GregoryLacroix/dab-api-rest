@@ -391,3 +391,10 @@ Un rappel qui cherche à convaincre d'acheter est de la **prospection commercial
 - **Emballage cadeau** : clé de contenu `giftWrap` (`enabled`, `price` en euros, 0 à 50 ; réglable dans « Contenu du site »). `POST /api/orders` accepte `giftWrap: true` et `giftMessage` (300 caractères) ; le prix est fixé par le serveur et ajouté au total, comme ligne « Emballage cadeau » de la page Stripe, de la facture et des e-mails. Le message apparaît dans l'e-mail « nouvelle commande payée » et dans le back-office.
 - **Personnalisation** : par produit, `customName` (texte à peindre, 30 caractères), `customColors` (liste `{fr, en}`, 12 au plus), `customSurcharge` (supplément en euros, ajouté au prix unitaire de la ligne). Le panier envoie `items[].custom = { name, color }` ; le serveur vérifie que le produit propose ces options et que la couleur fait partie de la liste, puis enregistre `custom.summary` avec la ligne de commande (affiché sur la page Stripe, la facture, les e-mails et le suivi). Deux lignes du même produit avec des options différentes restent deux lignes ; le stock est décompté par produit.
 - Droit de rétractation : une pièce fabriquée selon les indications du client en est exclue (art. L221-28 3° du Code de la consommation) ; à mentionner dans les CGV (voir le texte affiché sur la fiche produit).
+
+## Favoris
+
+Réservés aux comptes connectés (la liste suit la personne sur tous ses appareils). SQL : `docs/sql-favoris.sql`.
+- `GET /api/auth/me/favorites` → `{ ids, items }` (produits publiés uniquement, du plus récent au plus ancien)
+- `PUT /api/auth/me/favorites/{productId}` et `DELETE …/{productId}` (idempotents, 204)
+- Inclus dans l'export des données du compte et supprimés avec le compte.

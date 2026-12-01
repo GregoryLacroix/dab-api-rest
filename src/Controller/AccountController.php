@@ -12,6 +12,7 @@ use App\Repository\QuoteRequestRepository;
 use App\Repository\ReviewRepository;
 use App\Service\QuoteService;
 use App\Entity\QuoteRequest;
+use App\Repository\FavoriteRepository;
 use App\Repository\OAuthIdentityRepository;
 use App\Repository\OrderRepository;
 use App\Service\ValidationFailedException;
@@ -38,6 +39,7 @@ final class AccountController extends ApiController
         private readonly UserPasswordHasherInterface $hasher,
         private readonly OAuthIdentityRepository $identities,
         private readonly ReviewRepository $reviews,
+        private readonly FavoriteRepository $favorites,
     ) {
     }
 
@@ -72,6 +74,7 @@ final class AccountController extends ApiController
             'messages' => array_map(fn (ContactMessage $m) => $m->toArray(), $this->messages->findByEmail($user->getEmail())),
             'quotes' => array_map(fn (QuoteRequest $q) => $q->toArray(), $this->quotes->findByEmail($user->getEmail())),
             'reviews' => array_map(fn ($r) => $r->toArray(), $this->reviews->findForUser($user)),
+            'favoriteProductIds' => $this->favorites->productIds($user),
         ], 200, ['Cache-Control' => 'no-store']);
     }
 
@@ -104,6 +107,7 @@ final class AccountController extends ApiController
         // Demandes de devis et leurs photos supprimées ; celles dont l'acompte est réglé sont conservées (pièce comptable, comme les commandes)
         $this->quoteService->purge(array_values(array_filter($this->quotes->findByEmail($user->getEmail()), static fn (QuoteRequest $q) => $q->getDepositPaidAt() === null)));
         $this->reviews->deleteForUser($user);
+        $this->favorites->deleteForUser($user);
         $this->orders->detachUser($user);
         $this->tokens->deleteForUser($user);
         $this->identities->deleteForUser($user);
