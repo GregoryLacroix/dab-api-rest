@@ -328,7 +328,7 @@ Clés : `name`, `email`, `password`, `confirm` (inscription) · `name`, `email`,
 - `APP_ENV=prod`, `APP_DEBUG=0`, un vrai `APP_SECRET`, HTTPS, `API_PUBLIC_URL`/`FRONTEND_URL`/`CORS_ALLOW_ORIGIN` réels, un vrai `MAILER_DSN` (Brevo, Mailjet, SES…).
 - Migrations plutôt que `schema:create` : `php bin/console make:migration` puis `php bin/console doctrine:migrations:migrate` (installez les dépendances de dev pour la génération).
 - Derrière un proxy/CDN : déclarez-le (`framework.trusted_proxies`) pour que les limites par IP voient la vraie adresse.
-- Servez `public/uploads/` en fichiers statiques et sauvegardez-le avec la base.
+- Servez `public/uploads/` en fichiers statiques, **hors du projet** (`bin/move-uploads.sh`) et sauvegardez-le avec la base (`bin/backup.sh`) : voir « Fiabilité ».
 - Pas de réinitialisation de mot de passe dans cette version.
 
 ## Avis à la une et page « À propos »
@@ -341,3 +341,28 @@ Clés : `name`, `email`, `password`, `confirm` (inscription) · `name`, `email`,
 
 ## Option « Devis »
 Clé de contenu `features.quotes` (booléen, défaut `true`). À `false`, `POST /api/quotes` répond 404 « Les demandes de devis ne sont pas ouvertes pour le moment. » ; les devis existants (lien de paiement, back-office) ne sont pas touchés.
+
+## Fiabilité : photos hors du projet, sauvegardes, supervision
+
+**Photos hors du projet (une seule fois, sur le serveur)**
+```
+cd ~/dab.api            # racine de l'API
+bash bin/move-uploads.sh          # déplace public/uploads vers ~/dab-uploads et crée un lien symbolique
+```
+Les photos vivent désormais dans `~/dab-uploads` ; `public/uploads` n'est plus qu'un lien. Un redéploiement de l'API ne les touche plus (ne supprimez jamais `~/dab-uploads`). Les archives livrées n'embarquent plus `public/uploads`.
+
+**Sauvegardes (base MariaDB + photos)**
+```
+bash bin/backup.sh                 # écrit dans ~/backups/dab (db-AAAAMMJJ-HHMMSS.sql.gz + uploads-….tar.gz), garde 14 jours
+```
+Planification : cPanel/N0C → « Tâches Cron », tous les jours à 3 h :
+`cd ~/dab.api && bash bin/backup.sh >> ~/backups/dab/backup.log 2>&1`
+Une sauvegarde sur le même serveur ne protège pas d'une panne du serveur : téléchargez régulièrement (SFTP) le contenu de `~/backups/dab` sur votre ordinateur.
+
+**Restauration (à tester une fois !)**
+```
+gunzip -c ~/backups/dab/db-XXXX.sql.gz | mysql -u UTILISATEUR -p NOM_DE_BASE
+tar -xzf ~/backups/dab/uploads-XXXX.tar.gz -C ~/dab-uploads
+```
+
+**Supervision** : `GET /api/health` répond `200 {"status":"ok"}` si la base répond et si le dossier des photos est accessible en écriture, sinon `503`. Pointez UptimeRobot (gratuit) sur `https://dab.api.gregory-lacroix-pf.com/api/health` (mot-clé attendu : `"ok"`) et sur la page d'accueil du site, avec alerte par e-mail.
