@@ -155,6 +155,30 @@ class OrderRepository extends ServiceEntityRepository
             ->getQuery()->getResult();
     }
 
+    /**
+     * Commandes expédiées depuis au moins $olderThan (et pas plus de $newerThan), sans demande d'avis ni désinscription.
+     * @return Order[]
+     */
+    public function findReviewRequestCandidates(\DateTimeImmutable $olderThan, \DateTimeImmutable $newerThan): array
+    {
+        return $this->createQueryBuilder('o')
+            ->where('o.status IN (:s)')->andWhere('o.reviewRequestSentAt IS NULL')->andWhere('o.reviewOptOut = false')
+            ->andWhere('COALESCE(o.shippedAt, o.paidAt) < :old')->andWhere('COALESCE(o.shippedAt, o.paidAt) > :new')
+            ->setParameter('s', [OrderStatus::Shipped->value, OrderStatus::Delivered->value])
+            ->setParameter('old', $olderThan, Types::DATETIME_IMMUTABLE)->setParameter('new', $newerThan, Types::DATETIME_IMMUTABLE)
+            ->orderBy('o.id', 'ASC')->setMaxResults(100)
+            ->getQuery()->getResult();
+    }
+
+    /** Désinscription des demandes d'avis : toutes les commandes de cette adresse. */
+    public function withdrawReviewRequests(string $email): int
+    {
+        return (int) $this->createQueryBuilder('o')->update()
+            ->set('o.reviewOptOut', 'true')
+            ->where('LOWER(o.customerEmail) = :e')->setParameter('e', mb_strtolower($email))
+            ->getQuery()->execute();
+    }
+
     /** Le client a-t-il passé (et payé) une commande depuis celle-ci ? Dans ce cas, inutile de le relancer. */
     public function hasPaidSince(string $email, \DateTimeImmutable $since): bool
     {

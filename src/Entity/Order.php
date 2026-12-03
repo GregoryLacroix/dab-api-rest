@@ -122,6 +122,14 @@ class Order
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $reminderSentAt = null;
 
+    // Demande d'avis après livraison : UNE seule fois par commande, avec lien de désinscription à chaque message
+    // (client existant, produits similaires : exception à l'accord préalable, art. L34-5 CPCE).
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $reviewRequestSentAt = null;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $reviewOptOut = false;
+
     // Emballage cadeau (option payante) et petit message joint
     #[ORM\Column(options: ['default' => false])]
     private bool $giftWrap = false;
@@ -155,6 +163,8 @@ class Order
     public function getReminderSentAt(): ?\DateTimeImmutable { return $this->reminderSentAt; }
     public function markReminderSent(): static { $this->reminderSentAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC')); return $this; }
     public function getLocale(): string { return $this->locale; }
+    public function getReviewRequestSentAt(): ?\DateTimeImmutable { return $this->reviewRequestSentAt; }
+    public function markReviewRequestSent(): static { $this->reviewRequestSentAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC')); return $this; }
     public function hasGiftWrap(): bool { return $this->giftWrap; }
     public function getGiftWrapCents(): int { return $this->giftWrapCents; }
     public function getGiftMessage(): ?string { return $this->giftMessage; }

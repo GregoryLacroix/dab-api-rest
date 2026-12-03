@@ -131,6 +131,46 @@ final class AppMailer
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
     }
 
+    /**
+     * Demande d'avis (une fois, après la livraison). Ton simple, aucune remise ni urgence.
+     * @param array<int, array{name: string, url: string}> $products pièces à noter, avec le lien de leur fiche
+     */
+    public function sendReviewRequest(Order $order, array $products, string $optOutUrl): bool
+    {
+        $en = $order->getLocale() === 'en';
+        $name = $this->e($order->getCustomerName());
+        $list = '';
+        $textList = '';
+        foreach ($products as $p) {
+            $list .= '<li style="margin:6px 0"><a href="'.$this->e($p['url']).'">'.$this->e($p['name']).'</a></li>';
+            $textList .= '- '.$p['name'].' : '.$p['url']."\n";
+        }
+        if ($en) {
+            $title = 'How do you like your pebble?';
+            $intro = "Hello $name, your order from Les galets d’Ambre should have reached you. Each piece is made by hand: your opinion helps us, and helps others choose. You can leave a short review (a few words are enough):";
+            $note = 'You need to be signed in to your account to post a review.';
+            $foot = 'You receive this single message because you recently ordered from us. ';
+            $stop = 'Do not want these messages? Unsubscribe';
+            $subject = 'Your opinion on your order – Les galets d’Ambre';
+            $textIntro = "Hello {$order->getCustomerName()}, your order from Les galets d’Ambre should have reached you. You can leave a short review:";
+            $textFoot = "You receive this single message because you recently ordered from us.\nUnsubscribe: $optOutUrl";
+        } else {
+            $title = 'Votre pièce vous plaît-elle ?';
+            $intro = "Bonjour $name, votre commande des Galets d’Ambre devrait vous être parvenue. Chaque pièce est faite à la main : votre avis nous aide, et aide les autres à choisir. Vous pouvez laisser un court avis (quelques mots suffisent) :";
+            $note = 'Il faut être connecté à votre compte pour publier un avis.';
+            $foot = 'Vous recevez ce message unique car vous avez récemment commandé chez nous. ';
+            $stop = 'Ne plus recevoir ces messages : me désinscrire';
+            $subject = 'Votre avis sur votre commande – Les galets d’Ambre';
+            $textIntro = "Bonjour {$order->getCustomerName()}, votre commande des Galets d’Ambre devrait vous être parvenue. Vous pouvez laisser un court avis :";
+            $textFoot = "Vous recevez ce message unique car vous avez récemment commandé chez nous.\nMe désinscrire : $optOutUrl";
+        }
+        $html = $this->layout($title, '<p>'.$intro.'</p><ul style="padding-left:20px">'.$list.'</ul><p style="font-size:14px">'.$note.'</p>'
+            .'<p style="font-size:12px;color:#6b5f50">'.$foot.'<a href="'.$this->e($optOutUrl).'">'.$stop.'</a></p>');
+        $text = "$textIntro\n\n$textList\n$note\n\n$textFoot\n";
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
+    }
+
     /** Lien de confirmation d'inscription à la newsletter (double confirmation) */
     public function sendNewsletterConfirmation(Subscriber $s, string $confirmUrl): bool
     {

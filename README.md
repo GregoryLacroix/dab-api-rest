@@ -398,3 +398,11 @@ Réservés aux comptes connectés (la liste suit la personne sur tous ses appare
 - `GET /api/auth/me/favorites` → `{ ids, items }` (produits publiés uniquement, du plus récent au plus ancien)
 - `PUT /api/auth/me/favorites/{productId}` et `DELETE …/{productId}` (idempotents, 204)
 - Inclus dans l'export des données du compte et supprimés avec le compte.
+
+## Demande d'avis automatique
+
+Un e-mail UNIQUE, 10 jours après l'expédition, qui liste les pièces à noter (celles déjà notées par le compte sont ignorées). Chaque e-mail contient un lien de désinscription (toutes les commandes de l'adresse). Base légale : client existant, produits similaires (art. L34-5 CPCE) ; mentionné dans la politique de confidentialité.
+- SQL : `docs/sql-demande-avis.sql`
+- Test à blanc : `php bin/console app:request-reviews --dry-run --env=prod`
+- Cron quotidien : `30 9 * * * cd ~/dab.api && php bin/console app:request-reviews --env=prod`
+- Options : `--after=10` (jours après expédition), `--within=30` (ne pas écrire aux commandes plus anciennes).
