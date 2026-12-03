@@ -406,3 +406,7 @@ Un e-mail UNIQUE, 10 jours après l'expédition, qui liste les pièces à noter 
 - Test à blanc : `php bin/console app:request-reviews --dry-run --env=prod`
 - Cron quotidien : `30 9 * * * cd ~/dab.api && php bin/console app:request-reviews --env=prod`
 - Options : `--after=10` (jours après expédition), `--within=30` (ne pas écrire aux commandes plus anciennes).
+
+## Remise « lot »
+
+Remise automatique en pourcentage selon le nombre de pièces au panier (ex. 3 pièces : -10 %, 5 pièces : -15 % ; le palier le plus haut atteint s'applique). Réglée dans le back-office → « Contenu du site » → « Remises par lot » (désactivée par défaut). Calculée côté serveur (`SiteContent::bundleDiscount`), appliquée avant les codes promo / cartes cadeau (cumulables), et reprise sur la facture, les e-mails, la page Stripe (coupon unique) et le panier. SQL : `docs/sql-lots.sql`.

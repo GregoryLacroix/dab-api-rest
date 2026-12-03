@@ -172,7 +172,10 @@ final class InvoiceService
         if ($order->hasGiftWrap() && $order->getGiftWrapCents() > 0) {
             $this->row($pdf, $x, $w, 'Emballage cadeau', '1', $this->eur($sign * $order->getGiftWrapCents()), $this->eur($sign * $order->getGiftWrapCents()));
         }
-        // Remises (code promo, carte cadeau) : lignes négatives
+        // Remises (lot, code promo, carte cadeau) : lignes négatives
+        if ($order->getBundleCents() > 0) {
+            $this->row($pdf, $x, $w, 'Remise lot -'.$order->getBundlePercent().' %', '1', $this->eur(-$sign * $order->getBundleCents()), $this->eur(-$sign * $order->getBundleCents()));
+        }
         if ($order->getPromoCents() > 0) {
             $label = 'Code promo '.$order->getPromoCode();
             $this->row($pdf, $x, $w, $label, '1', $this->eur(-$sign * $order->getPromoCents()), $this->eur(-$sign * $order->getPromoCents()));

@@ -76,8 +76,11 @@ final class OrderService
         }
 
         // Codes promo / carte cadeau : remise sur les articles, recalculée ici (jamais lue dans la requête)
-        $applied = $this->discounts->evaluate($input->codes, $total, $input->email);
-        $discount = $applied['promoCents'] + $applied['giftCents'];
+        // Remise « lot » d'abord (selon le nombre de pièces), puis codes promo / carte cadeau sur le reste
+        $bundle = $this->content->bundleDiscount(array_sum($qtyById), $total);
+        $afterBundle = $total - $bundle['cents'];
+        $applied = $this->discounts->evaluate($input->codes, $afterBundle, $input->email);
+        $discount = $bundle['cents'] + $applied['promoCents'] + $applied['giftCents'];
 
         // Frais de port : tarif selon le poids du colis et le pays, calculé ici (jamais lu dans la requête)
         $ship = $this->shipping->quote($this->shipping->weightOf($qtyById, $products), $total - $discount, $input->country);
@@ -94,6 +97,7 @@ final class OrderService
 
         $order = (new Order())->setCustomer($input->name, $input->email)->setItems($items)->setTotalCents($total - $discount + $ship['cents'] + $giftWrapCents)->setUser($user)
             ->setShippingCost($ship['cents'], $ship['country'])
+            ->setBundle($bundle['cents'], $bundle['percent'])
             ->setDiscounts($applied['promo']?->getCode(), $applied['promoCents'], $applied['gift']?->getCode(), $applied['giftCents'])
             ->setGiftWrap($input->giftWrap, $giftWrapCents, $input->giftMessage)
             ->setReminderConsent($input->reminderConsent, $locale);

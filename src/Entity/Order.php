@@ -99,6 +99,13 @@ class Order
     #[ORM\Column(options: ['default' => true])]
     private bool $stockReleased = false;
 
+    // Remise « lot » (automatique selon le nombre de pièces) : montant en centimes et pourcentage appliqué
+    #[ORM\Column(options: ['default' => 0])]
+    private int $bundleCents = 0;
+
+    #[ORM\Column(type: Types::SMALLINT, options: ['default' => 0])]
+    private int $bundlePercent = 0;
+
     // Remises rendues (code promo / solde de carte cadeau) : évite de les rendre deux fois
     #[ORM\Column(options: ['default' => false])]
     private bool $discountReleased = false;
@@ -196,8 +203,11 @@ class Order
 
         return $this;
     }
-    /** Total des remises (code promo + carte cadeau), en centimes */
-    public function getDiscountCents(): int { return $this->promoCents + $this->giftCents; }
+    public function getBundleCents(): int { return $this->bundleCents; }
+    public function getBundlePercent(): int { return $this->bundlePercent; }
+    public function setBundle(int $cents, int $percent): static { $this->bundleCents = $cents; $this->bundlePercent = $percent; return $this; }
+    /** Total des remises (lot + code promo + carte cadeau), en centimes */
+    public function getDiscountCents(): int { return $this->bundleCents + $this->promoCents + $this->giftCents; }
     public function getUser(): ?User { return $this->user; }
     public function setUser(?User $user): static { $this->user = $user; return $this; }
     public function getStripeSessionId(): ?string { return $this->stripeSessionId; }
@@ -256,6 +266,7 @@ class Order
             'total' => Money::fromCents($this->totalCents),
             'shippingCost' => $this->shippingCountry === null ? null : ['amount' => Money::fromCents($this->shippingCents), 'country' => $this->shippingCountry],
             'discount' => $this->getDiscountCents() === 0 ? null : [
+                'bundle' => Money::fromCents($this->bundleCents), 'bundlePercent' => $this->bundlePercent,
                 'promoCode' => $this->promoCode, 'promo' => Money::fromCents($this->promoCents),
                 'giftCode' => $this->giftCode === null ? null : substr($this->giftCode, 0, 4).'…'.substr($this->giftCode, -4), 'gift' => Money::fromCents($this->giftCents),
             ],

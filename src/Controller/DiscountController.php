@@ -10,6 +10,7 @@ use App\Repository\ProductRepository;
 use App\Repository\PromoCodeRepository;
 use App\Service\DiscountService;
 use App\Service\GiftCardService;
+use App\Service\SiteContent;
 use App\Service\ValidationFailedException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -32,6 +33,7 @@ final class DiscountController extends ApiController
         private readonly GiftCardRepository $gifts,
         private readonly ProductRepository $products,
         private readonly DiscountService $discounts,
+        private readonly SiteContent $content,
         private readonly GiftCardService $giftCards,
         #[Autowire(service: 'limiter.codes')] private readonly RateLimiterFactory $codesLimiter,
         #[Autowire(service: 'limiter.gift_card')] private readonly RateLimiterFactory $giftLimiter,
@@ -64,12 +66,14 @@ final class DiscountController extends ApiController
         $codes = array_values(array_filter(\is_array($body['codes'] ?? null) ? array_slice($body['codes'], 0, 2) : [], 'is_string'));
         $email = \is_string($body['email'] ?? null) ? mb_strtolower(trim($body['email'])) : '';
 
-        $r = $this->discounts->evaluate($codes, $items, $email);
+        $bundle = $this->content->bundleDiscount((int) array_sum($qty), $items);
+        $r = $this->discounts->evaluate($codes, $items - $bundle['cents'], $email);
 
         return new JsonResponse([
             'promo' => $r['promo'] === null ? null : ['code' => $r['promo']->getCode(), 'kind' => $r['promo']->getKind(), 'amount' => Money::fromCents($r['promoCents'])],
             'gift' => $r['gift'] === null ? null : ['code' => $r['gift']->getCode(), 'amount' => Money::fromCents($r['giftCents']), 'balance' => Money::fromCents($r['gift']->getBalanceCents())],
-            'discount' => Money::fromCents($r['promoCents'] + $r['giftCents']),
+            'bundle' => ['amount' => Money::fromCents($bundle['cents']), 'percent' => $bundle['percent']],
+            'discount' => Money::fromCents($bundle['cents'] + $r['promoCents'] + $r['giftCents']),
         ]);
     }
 

@@ -29,6 +29,8 @@ final class SiteContent
         'features' => ['quotes' => true],
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
         'giftWrap' => ['enabled' => false, 'price' => 3.0],
+        // Remise automatique selon le nombre de pièces au panier (pourcentage sur les articles) : le palier le plus haut atteint s'applique
+        'bundles' => ['enabled' => false, 'tiers' => [['minQty' => 3, 'percent' => 10], ['minQty' => 5, 'percent' => 15]]],
         // Bandeau de réassurance (accueil) et liste courte (fiche produit) : 4 éléments ; un titre vide masque l'élément
         'trust' => [
             'enabled' => true,
@@ -104,6 +106,25 @@ final class SiteContent
         $g = $this->get()['giftWrap'] ?? [];
 
         return !empty($g['enabled']) ? (int) round(((float) ($g['price'] ?? 0)) * 100) : null;
+    }
+
+    /**
+     * Remise « lot » : pourcentage du palier atteint par le nombre de pièces. Sans palier atteint (ou désactivée) : 0.
+     * @return array{cents: int, percent: int}
+     */
+    public function bundleDiscount(int $qty, int $itemsCents): array
+    {
+        $b = $this->get()['bundles'] ?? [];
+        $percent = 0;
+        if (!empty($b['enabled'])) {
+            foreach ($b['tiers'] ?? [] as $t) {
+                if ($qty >= (int) ($t['minQty'] ?? PHP_INT_MAX)) {
+                    $percent = max($percent, (int) ($t['percent'] ?? 0));
+                }
+            }
+        }
+
+        return ['cents' => (int) round($itemsCents * $percent / 100), 'percent' => $percent];
     }
 
     /** @param array<string, mixed> $input clés de premier niveau à remplacer ; les autres sont conservées */
@@ -227,6 +248,17 @@ final class SiteContent
                 'price' => [
                     new Assert\Type(type: ['int', 'float'], message: 'Nombre attendu.'),
                     new Assert\Range(min: 0, max: 50, notInRangeMessage: 'Prix compris entre {{ min }} et {{ max }} €.'),
+                ],
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'bundles' => new Assert\Collection(fields: [
+                'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'tiers' => [
+                    new Assert\Type('array', message: 'Liste attendue.'),
+                    new Assert\Count(max: 5, maxMessage: '5 paliers au maximum.'),
+                    new Assert\All(constraints: [new Assert\Collection(fields: [
+                        'minQty' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 2, max: 50, notInRangeMessage: 'Entre {{ min }} et {{ max }} pièces.')],
+                        'percent' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Remise de {{ min }} à {{ max }} %.')],
+                    ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'storyView' => new Assert\Collection(fields: [

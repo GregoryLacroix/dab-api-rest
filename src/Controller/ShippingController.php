@@ -6,6 +6,7 @@ use App\Entity\Money;
 use App\Repository\ProductRepository;
 use App\Service\DiscountService;
 use App\Service\ShippingService;
+use App\Service\SiteContent;
 use App\Service\ValidationFailedException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,6 +23,7 @@ final class ShippingController extends ApiController
         private readonly ShippingService $shipping,
         private readonly ProductRepository $products,
         private readonly DiscountService $discounts,
+        private readonly SiteContent $content,
         #[Autowire(service: 'limiter.shipping_quote')] private readonly RateLimiterFactory $quoteLimiter,
     ) {
     }
@@ -54,12 +56,13 @@ final class ShippingController extends ApiController
             }
         }
         // Remise éventuelle : elle compte pour le seuil de livraison offerte (un code invalide est simplement ignoré ici)
-        $discount = 0;
+        $bundle = $this->content->bundleDiscount((int) array_sum($qty), $items);
+        $discount = $bundle['cents'];
         $codes = array_values(array_filter(\is_array($body['codes'] ?? null) ? array_slice($body['codes'], 0, 2) : [], 'is_string'));
         if ($codes !== []) {
             try {
-                $r = $this->discounts->evaluate($codes, $items);
-                $discount = $r['promoCents'] + $r['giftCents'];
+                $r = $this->discounts->evaluate($codes, $items - $bundle['cents']);
+                $discount = $bundle['cents'] + $r['promoCents'] + $r['giftCents'];
             } catch (ValidationFailedException) {
             }
         }

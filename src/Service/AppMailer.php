@@ -263,7 +263,7 @@ final class AppMailer
             $html .= '<tr><td style="padding:4px 12px 4px 0">Emballage cadeau</td><td style="text-align:right">'.$price.'</td></tr>';
             $text .= "- Emballage cadeau : $price\n";
         }
-        foreach ([['Code promo '.$order->getPromoCode(), $order->getPromoCents()], ['Carte cadeau', $order->getGiftCents()]] as [$label, $cents]) {
+        foreach ([['Remise lot -'.$order->getBundlePercent().' %', $order->getBundleCents()], ['Code promo '.$order->getPromoCode(), $order->getPromoCents()], ['Carte cadeau', $order->getGiftCents()]] as [$label, $cents]) {
             if ($cents > 0) {
                 $html .= '<tr><td style="padding:4px 12px 4px 0">'.$this->e($label).'</td><td style="text-align:right">− '.$this->eur($cents / 100).'</td></tr>';
                 $text .= "- $label : -".$this->eur($cents / 100)."\n";
