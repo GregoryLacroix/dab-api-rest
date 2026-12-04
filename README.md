@@ -410,3 +410,7 @@ Un e-mail UNIQUE, 10 jours après l'expédition, qui liste les pièces à noter 
 ## Remise « lot »
 
 Remise automatique en pourcentage selon le nombre de pièces au panier (ex. 3 pièces : -10 %, 5 pièces : -15 % ; le palier le plus haut atteint s'applique). Réglée dans le back-office → « Contenu du site » → « Remises par lot » (désactivée par défaut). Calculée côté serveur (`SiteContent::bundleDiscount`), appliquée avant les codes promo / cartes cadeau (cumulables), et reprise sur la facture, les e-mails, la page Stripe (coupon unique) et le panier. SQL : `docs/sql-lots.sql`.
+
+## Export comptable
+
+`GET /api/admin/accounting.csv?month=AAAA-MM` (admin) : CSV (séparateur `;`, décimale `,`, UTF-8 avec BOM) des factures du mois (date de paiement) et des avoirs du mois (date de remboursement, montants négatifs), en heure de Paris. Colonnes : date, type, n° de pièce, commande, client, pays, articles, remise lot, code promo, carte cadeau, emballage cadeau, livraison, total TTC, paiement. Les cellules commençant par `= + - @` sont neutralisées. Pas de ventilation de TVA : elle suit la mention de TVA des mentions légales (ex. franchise en base). Aucun SQL à appliquer.

@@ -170,6 +170,18 @@ class OrderRepository extends ServiceEntityRepository
             ->getQuery()->getResult();
     }
 
+    /**
+     * Export comptable : commandes payées dans la période, et commandes remboursées dans la période.
+     * @return Order[]
+     */
+    public function findForAccounting(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return $this->createQueryBuilder('o')
+            ->where('(o.paidAt >= :from AND o.paidAt < :to) OR (o.refundedAt >= :from AND o.refundedAt < :to AND o.paidAt IS NOT NULL)')
+            ->setParameter('from', $from, Types::DATETIME_IMMUTABLE)->setParameter('to', $to, Types::DATETIME_IMMUTABLE)
+            ->orderBy('o.id', 'ASC')->getQuery()->getResult();
+    }
+
     /** Désinscription des demandes d'avis : toutes les commandes de cette adresse. */
     public function withdrawReviewRequests(string $email): int
     {
