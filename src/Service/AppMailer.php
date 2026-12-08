@@ -14,15 +14,21 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 // Envoi des e-mails. Un échec d'envoi n'interrompt jamais l'action (inscription, commande) : il est journalisé.
+// Les e-mails passent par une file d'attente (Messenger, voir config/packages/messenger.yaml) : la requête ne patiente plus
+// pendant l'échange avec le serveur SMTP, et un envoi raté est réessayé automatiquement par `messenger:consume`.
+// Exception : les envois par lots lancés par une tâche planifiée (newsletter, relance de panier, demande d'avis) partent tout de
+// suite par le transport SMTP ($direct), car ces commandes comptent les échecs et respectent elles-mêmes le quota de l'hébergeur.
 final class AppMailer
 {
     public function __construct(
         private readonly MailerInterface $mailer,
+        #[Autowire(service: 'mailer.transports')] private readonly TransportInterface $transport,
         private readonly UrlGeneratorInterface $urls,
         private readonly LoggerInterface $logger,
         #[Autowire('%env(MAIL_FROM)%')] private readonly string $from,
@@ -128,7 +134,7 @@ final class AppMailer
             .'<p style="font-size:12px;color:#6b5f50">'.$foot.'<a href="'.$this->e($optOutUrl).'">'.$stop.'</a></p>');
         $text = "$textIntro\n\n$textList\n$cartUrl\n\n$textFoot\n";
 
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html, direct: true);
     }
 
     /**
@@ -168,7 +174,7 @@ final class AppMailer
             .'<p style="font-size:12px;color:#6b5f50">'.$foot.'<a href="'.$this->e($optOutUrl).'">'.$stop.'</a></p>');
         $text = "$textIntro\n\n$textList\n$note\n\n$textFoot\n";
 
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html);
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html, direct: true);
     }
 
     /** Lien de confirmation d'inscription à la newsletter (double confirmation) */
@@ -216,7 +222,7 @@ final class AppMailer
         return $this->send($to, $to, $subjectPrefix.$c['subject'], $text, $html, null, null, [
             'List-Unsubscribe' => '<'.$unsubUrl.'>',
             'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-        ]);
+        ], direct: true);
     }
 
     /** Texte saisi dans le back-office -> HTML sûr : paragraphes (ligne vide), retours à la ligne, adresses http(s) cliquables */
@@ -534,8 +540,11 @@ final class AppMailer
         return $this->send($to, $toName, $forRecipient ? ($en ? 'A gift card for you' : 'Une carte cadeau pour vous') : ($en ? 'Your gift card' : 'Votre carte cadeau'), $text, $html);
     }
 
-    /** @param array{0: string, 1: string}|null $pdf [contenu, nom du fichier] : PDF joint au message */
-    private function send(string $to, string $toName, string $subject, string $text, string $html, ?Address $replyTo = null, ?array $pdf = null, array $headers = []): bool
+    /**
+     * @param array{0: string, 1: string}|null $pdf [contenu, nom du fichier] : PDF joint au message
+     * @param bool $direct true = envoi immédiat par SMTP (le résultat est connu) ; false = mise en file d'attente (envoi par le worker)
+     */
+    private function send(string $to, string $toName, string $subject, string $text, string $html, ?Address $replyTo = null, ?array $pdf = null, array $headers = [], bool $direct = false): bool
     {
         try {
             $email = (new Email())
@@ -551,10 +560,15 @@ final class AppMailer
             if ($pdf !== null) {
                 $email->attach($pdf[0], $pdf[1], 'application/pdf');
             }
-            $this->mailer->send($email);
+            if ($direct) {
+                $this->transport->send($email);
+            } else {
+                $this->mailer->send($email); // avec Messenger : simple mise en file d'attente
+            }
 
             return true;
-        } catch (TransportExceptionInterface $e) {
+        } catch (TransportExceptionInterface|\Symfony\Component\Messenger\Exception\ExceptionInterface $e) {
+            // SMTP refusé (envoi direct) ou file d'attente inaccessible : l'action en cours (commande, inscription…) continue
             $this->logger->error('Envoi d’e-mail impossible : '.$e->getMessage(), ['to' => $to, 'subject' => $subject]);
 
             return false;

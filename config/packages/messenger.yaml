@@ -1,0 +1,29 @@
+# File d'attente des e-mails (Symfony Messenger).
+# Les e-mails sont enregistrés dans la table `messenger_messages` (incluse dans les migrations Doctrine), puis envoyés par
+# le « worker » : `php bin/console messenger:consume async --time-limit=55 --env=prod`, lancé chaque minute par une tâche cron.
+# Un envoi raté est réessayé 4 fois (après 1 min, 5 min, 25 min, 2 h) ; ensuite il part dans la file « failed » :
+#   php bin/console messenger:failed:show --env=prod        (liste)
+#   php bin/console messenger:failed:retry --env=prod       (renvoyer)
+framework:
+    messenger:
+        failure_transport: failed
+        transports:
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: default
+                retry_strategy:
+                    max_retries: 4
+                    delay: 60000       # 1 minute
+                    multiplier: 5
+            failed:
+                dsn: 'doctrine://default?queue_name=failed'
+        routing:
+            Symfony\Component\Mailer\Messenger\SendEmailMessage: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                # En test, les e-mails partent tout de suite (vers le transport « null ») : les tests peuvent les compter
+                async: 'sync://'

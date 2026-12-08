@@ -45,7 +45,8 @@ class GiftCardRepository extends ServiceEntityRepository
     public function credit(string $code, int $cents): void
     {
         $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE gift_card SET balance_cents = LEAST(initial_cents, balance_cents + :c) WHERE code = :code',
+            // CASE plutôt que LEAST() : fonctionne aussi avec SQLite (base des tests)
+            'UPDATE gift_card SET balance_cents = CASE WHEN balance_cents + :c > initial_cents THEN initial_cents ELSE balance_cents + :c END WHERE code = :code',
             ['c' => $cents, 'code' => $code],
         );
     }

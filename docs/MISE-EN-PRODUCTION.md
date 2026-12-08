@@ -25,6 +25,9 @@
 - [ ] Restauration testée une fois sur une base vide.
 - [ ] Copie des sauvegardes sur votre ordinateur chaque semaine.
 - [ ] UptimeRobot : `/api/health` + page d'accueil, alertes e-mail.
+- [ ] Tâche cron du worker des e-mails (chaque minute, voir README « File d'attente des e-mails ») ; `/api/health` affiche `"mailQueue": true`.
+- [ ] Migrations : base de production déclarée à jour (`doctrine:migrations:status` → « New Migrations: 0 »).
+- [ ] `composer test` passe avant chaque envoi du code.
 
 ## 5. E-mails
 - [ ] `mailer:test` vers une adresse perso : reçu, hors spam.

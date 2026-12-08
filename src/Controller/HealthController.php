@@ -20,11 +20,24 @@ final class HealthController extends ApiController
     #[Route('/health', name: 'api_health', methods: ['GET', 'HEAD'])]
     public function health(): JsonResponse
     {
-        $checks = ['database' => false, 'uploads' => false];
+        $checks = ['database' => false, 'uploads' => false, 'mailQueue' => true];
 
         try {
             $checks['database'] = (int) $this->db->fetchOne('SELECT 1') === 1;
         } catch (\Throwable) {
+        }
+
+        // File d'attente des e-mails : un e-mail prêt à partir depuis plus de 15 minutes = le worker (tâche cron) ne tourne pas.
+        // Table absente (aucun e-mail envoyé depuis l'installation de Messenger) : rien à signaler.
+        if ($checks['database']) {
+            try {
+                $late = (int) $this->db->fetchOne(
+                    'SELECT COUNT(*) FROM messenger_messages WHERE queue_name = :q AND delivered_at IS NULL AND available_at < :limit',
+                    ['q' => 'default', 'limit' => (new \DateTimeImmutable('-15 minutes'))->format('Y-m-d H:i:s')],
+                );
+                $checks['mailQueue'] = $late === 0;
+            } catch (\Throwable) {
+            }
         }
 
         // Le dossier doit exister (suivre le lien symbolique) et accepter les écritures.

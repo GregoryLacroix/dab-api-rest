@@ -5,6 +5,8 @@ produits `{ id, name, categoryId, price, published, description, images[] }`, ca
 commandes `{ id: "CMD-1001", date, status, total, customer: { name, email }, items[] }`, et `content` (accueil, slider, pied de page).
 
 ## Installation
+> **Mise à jour de la base** : depuis décembre 2026, le schéma évolue par **migrations Doctrine** (section « Migrations Doctrine »). Les commandes `doctrine:schema:update --force` et les fichiers `docs/sql-*.sql` cités plus bas sont l'historique des versions précédentes : ne les utilisez plus sur une base déjà migrée.
+
 
 Les photos d'exemple des produits sont dans `public/uploads/seed/` (servies par l'API, `app:seed` les référence avec `API_PUBLIC_URL`).
 
@@ -215,7 +217,7 @@ Dans `.env.local` : `STRIPE_SECRET_KEY=sk_test_…` (Stripe > Développeurs > Cl
 **À savoir**
 - Les montants viennent toujours de la base, jamais du navigateur ; la signature du webhook prouve que l'appel vient de Stripe ; les traitements sont idempotents (webhook rejoué = sans effet).
 - Montant minimum d'une commande payée en ligne : 0,50 € (règle Stripe).
-- Chaque galet est une pièce unique mais le stock n'est pas géré : deux clients peuvent payer le même produit en même temps.
+- Pièces uniques : le stock est réservé dès la création de la commande (voir « Stock des pièces uniques »), deux clients ne peuvent pas payer la même pièce.
 - Chiffre d'affaires du tableau de bord : seules les commandes payées comptent (les commandes en ligne « en attente » et les annulées sont exclues).
 - Les e-mails restent en français (la page de paiement Stripe suit, elle, la langue du site).
 
@@ -326,10 +328,10 @@ Clés : `name`, `email`, `password`, `confirm` (inscription) · `name`, `email`,
 - Paiement : `STRIPE_SECRET_KEY` (`sk_live_…`) et `STRIPE_WEBHOOK_SECRET` dans l'environnement du serveur, jamais dans le dépôt. Le webhook doit être joignable en HTTPS depuis Internet (sans CORS ni jeton : la signature suffit).
 
 - `APP_ENV=prod`, `APP_DEBUG=0`, un vrai `APP_SECRET`, HTTPS, `API_PUBLIC_URL`/`FRONTEND_URL`/`CORS_ALLOW_ORIGIN` réels, un vrai `MAILER_DSN` (Brevo, Mailjet, SES…).
-- Migrations plutôt que `schema:create` : `php bin/console make:migration` puis `php bin/console doctrine:migrations:migrate` (installez les dépendances de dev pour la génération).
+- Base de données : par **migrations Doctrine** uniquement (voir « Migrations Doctrine »), plus de `schema:update --force` ni de fichiers SQL à coller dans phpMyAdmin.
+- **Worker des e-mails** : tâche cron chaque minute (voir « File d'attente des e-mails »), sinon plus aucun e-mail ne part.
 - Derrière un proxy/CDN : déclarez-le (`framework.trusted_proxies`) pour que les limites par IP voient la vraie adresse.
 - Servez `public/uploads/` en fichiers statiques, **hors du projet** (`bin/move-uploads.sh`) et sauvegardez-le avec la base (`bin/backup.sh`) : voir « Fiabilité ».
-- Pas de réinitialisation de mot de passe dans cette version.
 
 ## Avis à la une et page « À propos »
 - `GET /api/reviews/featured` : jusqu'à 6 avis approuvés (note ≥ 4, produit publié) + `summary {average,count}`.
@@ -414,3 +416,56 @@ Remise automatique en pourcentage selon le nombre de pièces au panier (ex. 3 pi
 ## Export comptable
 
 `GET /api/admin/accounting.csv?month=AAAA-MM` (admin) : CSV (séparateur `;`, décimale `,`, UTF-8 avec BOM) des factures du mois (date de paiement) et des avoirs du mois (date de remboursement, montants négatifs), en heure de Paris. Colonnes : date, type, n° de pièce, commande, client, pays, articles, remise lot, code promo, carte cadeau, emballage cadeau, livraison, total TTC, paiement. Les cellules commençant par `= + - @` sont neutralisées. Pas de ventilation de TVA : elle suit la mention de TVA des mentions légales (ex. franchise en base). Aucun SQL à appliquer.
+
+## Migrations Doctrine
+
+Le schéma de la base est décrit par les entités (`src/Entity`) et chaque changement est enregistré dans un fichier de `migrations/` : la même suite de fichiers s'applique en développement et en production, dans le même ordre, et Doctrine sait lesquels ont déjà été joués (table `doctrine_migration_versions`).
+
+**Mise en place (une seule fois)**
+1. **Développement**, avec une base **MariaDB vide** (le même moteur que l'hébergeur : une migration générée avec SQLite ne fonctionnerait pas en production). Dans `.env.local`, indiquez la vraie version du serveur, par exemple `DATABASE_URL="mysql://dab:dab@127.0.0.1:3306/dab_dev?serverVersion=10.11.6-MariaDB&charset=utf8mb4"` (la version se lit dans phpMyAdmin ou avec `SELECT VERSION();`). Avec `serverVersion=8.0` sur une base MariaDB, Doctrine verrait de fausses différences sur les colonnes JSON à chaque comparaison.
+   ```bash
+   php bin/console doctrine:database:create
+   php bin/console doctrine:migrations:diff        # crée migrations/VersionAAAAMMJJ….php : le schéma complet (avec messenger_messages)
+   php bin/console doctrine:migrations:migrate     # l'applique à la base de développement
+   php bin/console doctrine:schema:validate        # doit répondre « in sync » deux fois
+   ```
+2. **Production** (la base existe déjà : on ne rejoue pas la création, on la déclare « faite »). Après l'envoi du code et `composer install --no-dev --optimize-autoloader` (vérifiez aussi que `DATABASE_URL` du `.env.local` du serveur porte la bonne `serverVersion`, comme ci-dessus) :
+   ```bash
+   php bin/console doctrine:migrations:sync-metadata-storage --env=prod   # crée la table de suivi des migrations
+   php bin/console messenger:setup-transports --env=prod           # crée la table de la file d'attente des e-mails
+   php bin/console doctrine:schema:update --dump-sql --env=prod    # DOIT n'afficher aucune requête
+   php bin/console doctrine:migrations:version --add --all --env=prod
+   php bin/console doctrine:migrations:status --env=prod           # « New Migrations: 0 »
+   ```
+   Si l'étape `--dump-sql` affiche des requêtes, la base de production n'est pas à jour par rapport au code : faites d'abord une sauvegarde (`bash bin/backup.sh`), lisez les requêtes, puis appliquez-les une dernière fois avec `doctrine:schema:update --force --env=prod`, et recommencez l'étape.
+
+**Ensuite, à chaque changement d'entité**
+```bash
+php bin/console doctrine:migrations:diff      # en développement : relisez le fichier créé, puis committez-le avec le code
+php bin/console doctrine:migrations:migrate   # en développement
+```
+En production, après l'envoi du code : `bash bin/backup.sh` puis `php bin/console doctrine:migrations:migrate --no-interaction --env=prod` et `php bin/console cache:clear --env=prod`.
+Un fichier de migration déjà joué en production ne se modifie plus : pour corriger, créez-en un nouveau.
+
+## File d'attente des e-mails (Messenger)
+
+Les e-mails (confirmation de commande, facture, devis, mot de passe oublié…) ne sont plus envoyés pendant la requête : ils sont mis dans une file d'attente (table `messenger_messages`) et envoyés par un **worker**. Résultat : le paiement et les formulaires répondent tout de suite, même quand le serveur SMTP est lent, et un envoi raté est **réessayé automatiquement** (après 1 min, 5 min, 25 min puis 2 h).
+
+- **Tâche cron indispensable** (cPanel/N0C → « Tâches Cron », toutes les minutes) :
+  `* * * * * cd ~/dab.api && php bin/console messenger:consume async --time-limit=55 --memory-limit=128M --env=prod >> var/log/worker.log 2>&1`
+  Chaque passage s'arrête seul au bout de 55 secondes ; le suivant prend le relais.
+- **Supervision** : `GET /api/health` passe en erreur (`"mailQueue": false`, code 503) si un e-mail attend depuis plus de 15 minutes, c'est-à-dire si le worker ne tourne plus. UptimeRobot vous prévient.
+- **Échecs définitifs** (après 4 essais) : `php bin/console messenger:failed:show --env=prod` pour les voir, `messenger:failed:retry --env=prod` pour les renvoyer (par exemple après avoir corrigé `MAILER_DSN`).
+- **Exceptions** : la newsletter, la relance de panier et la demande d'avis partent toujours directement par SMTP (ces tâches planifiées comptent déjà les envois et respectent le quota de l'hébergeur).
+- **En développement** : mettez `MESSENGER_TRANSPORT_DSN=sync://` dans `.env.local` pour que les e-mails arrivent tout de suite dans Mailpit, sans lancer le worker.
+
+## Tests automatiques
+
+```bash
+composer test          # tous les tests
+composer test:unit     # seulement les tests rapides, sans base de données
+```
+- `tests/Unit` : montants (`Money`), codes promo et plafond de 0,50 € (`DiscountService`), frais de port (`ShippingService`), codes de double authentification (vecteurs officiels de la RFC 6238).
+- `tests/Integration` : avec Symfony et une base **SQLite jetable** (`var/test.db`, recréée avant chaque test) : réservation du stock des pièces uniques, création de commande (prix lus en base, tout ou rien quand une pièce manque, code promo à usage limité), **webhook Stripe** (signature, paiement traité une seule fois si Stripe renvoie l'événement, paiement expiré, remboursement total avec avoir, remboursement partiel, fausse signature).
+- Configuration : `.env.test` (aucune vraie clé, e-mails envoyés nulle part, Stripe désactivé sauf dans le test du webhook, qui signe lui-même de faux événements et ne contacte jamais Stripe).
+- À lancer avant chaque mise en production. Un test qui échoue signale un changement de comportement sur l'argent ou le stock : à comprendre avant d'envoyer le code.
