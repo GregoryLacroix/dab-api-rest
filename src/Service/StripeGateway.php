@@ -13,7 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 // Seul point de contact avec Stripe (le reste de l'application ne connaît pas le SDK).
 // Paiement par Stripe Checkout (page de paiement hébergée par Stripe) : aucune donnée bancaire ne passe par ce site ni par l'API.
-final class StripeGateway
+class StripeGateway
 {
     // Montant minimum accepté par Stripe pour un paiement en euros
     public const MIN_CENTS = 50;
@@ -220,12 +220,22 @@ final class StripeGateway
     }
 
     /** Remboursement total. */
-    public function refund(Order $order): void
+    /**
+     * Remboursement chez Stripe. Sans montant : tout ce qui reste. $refundId distingue les remboursements partiels
+     * (clé d'idempotence différente pour chacun : un double clic ne rembourse jamais deux fois). Renvoie l'identifiant Stripe.
+     */
+    public function refund(Order $order, ?int $amountCents = null, ?int $refundId = null): string
     {
-        $this->client()->refunds->create(
-            ['payment_intent' => $order->getPaymentIntentId(), 'metadata' => ['order_ref' => $order->getReference()]],
-            ['idempotency_key' => 'refund-order-'.$order->getId()],
-        );
+        $params = ['payment_intent' => $order->getPaymentIntentId(), 'metadata' => ['order_ref' => $order->getReference()]];
+        if ($amountCents !== null) {
+            $params['amount'] = $amountCents;
+        }
+        if ($refundId !== null) {
+            $params['metadata']['refund_id'] = (string) $refundId;
+        }
+        $key = 'refund-order-'.$order->getId().($refundId !== null ? '-partial-'.$refundId : ($order->getRefunds() !== [] ? '-final' : ''));
+
+        return $this->client()->refunds->create($params, ['idempotency_key' => $key])->id;
     }
 
     /**

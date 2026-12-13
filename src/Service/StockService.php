@@ -42,18 +42,45 @@ final class StockService
         }
     }
 
-    /** Remet en vente les pièces d'une commande (idempotent : sans effet si déjà fait). */
+    /**
+     * Remet en vente les pièces d'une commande (idempotent : sans effet si déjà fait).
+     * Les quantités déjà remises en stock lors d'un remboursement partiel ne sont pas rendues une deuxième fois.
+     */
     public function release(Order $order): void
     {
         if (!$this->orders->claimStockRelease($order)) {
             return;
         }
-        foreach ($order->getItems() as $item) {
-            $this->em->createQueryBuilder()->update(Product::class, 'p')
-                ->set('p.stock', 'p.stock + :qty')
-                ->where('p.id = :id')
-                ->setParameter('qty', (int) $item['qty'])->setParameter('id', (int) $item['productId'])
-                ->getQuery()->execute();
+        $already = $order->getRestockedQtyByIndex();
+        foreach ($order->getItems() as $index => $item) {
+            $this->add((int) $item['productId'], (int) $item['qty'] - ($already[$index] ?? 0));
         }
+    }
+
+    /**
+     * Remboursement partiel : remet en vente certaines lignes de la commande.
+     *
+     * @param array<int, int> $qtyByIndex index de ligne => quantité
+     */
+    public function restockLines(Order $order, array $qtyByIndex): void
+    {
+        $items = $order->getItems();
+        foreach ($qtyByIndex as $index => $qty) {
+            if (isset($items[$index])) {
+                $this->add((int) $items[$index]['productId'], $qty);
+            }
+        }
+    }
+
+    private function add(int $productId, int $qty): void
+    {
+        if ($qty <= 0) {
+            return;
+        }
+        $this->em->createQueryBuilder()->update(Product::class, 'p')
+            ->set('p.stock', 'p.stock + :qty')
+            ->where('p.id = :id')
+            ->setParameter('qty', $qty)->setParameter('id', $productId)
+            ->getQuery()->execute();
     }
 }

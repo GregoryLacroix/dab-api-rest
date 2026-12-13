@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Entity\Money;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Repository\OrderRepository;
@@ -79,22 +80,135 @@ final class PaymentService
         $this->applySession($order, $session);
     }
 
-    /** Remboursement total depuis le back-office : rembourse chez Stripe, puis passe la commande à « annulée ». */
-    public function refund(Order $order): void
+    /**
+     * Remboursement depuis le back-office.
+     * - sans détail ($request vide) : remboursement de tout ce qui reste, la commande passe à « annulée » ;
+     * - avec détail : remboursement PARTIEL de certaines lignes et/ou d'un autre montant (frais de port, geste commercial),
+     *   la commande garde son statut. $request = { items: [{ index, qty }], other: euros, reason: string, restock: bool }.
+     * Si le montant demandé est égal au reste à rembourser, c'est un remboursement total.
+     */
+    public function refund(Order $order, array $request = []): void
     {
         if ($order->getPaymentIntentId() === null || $order->getPaidAt() === null) {
             throw new ConflictHttpException('Cette commande n’a pas été payée en ligne : il n’y a rien à rembourser ici.');
         }
-        if ($order->getRefundedAt() !== null) {
-            throw new ConflictHttpException('Cette commande est déjà remboursée.');
+        if ($order->getRefundedAt() !== null || $order->getRefundableCents() === 0) {
+            throw new ConflictHttpException('Cette commande est déjà entièrement remboursée.');
         }
+        $recent = (new \DateTimeImmutable('-5 minutes', new \DateTimeZone('UTC')))->format(\DATE_ATOM); // même fuseau que « at »
+        if (array_filter($order->getRefunds(), static fn (array $r) => ($r['status'] ?? '') === 'pending' && $r['at'] > $recent) !== []) {
+            throw new ConflictHttpException('Un remboursement est déjà en cours pour cette commande : réessayez dans un instant.');
+        }
+
+        $partial = $request === [] ? null : $this->partialRefund($order, $request);
+        if ($partial === null || $partial['amountCents'] === $order->getRefundableCents()) {
+            $this->refundEverything($order);
+
+            return;
+        }
+
+        // Enregistré AVANT l'appel à Stripe : le webhook « charge.refunded » qui arrive aussitôt le trouve et ne le compte pas deux fois
+        $id = $order->addRefund($partial + ['status' => 'pending', 'source' => 'admin']);
+        $this->em->flush();
         try {
-            $this->stripe->refund($order);
+            $stripeId = $this->stripe->refund($order, $partial['amountCents'], $id);
+        } catch (\Throwable $e) {
+            $order->removeRefund($id);
+            $this->em->flush();
+            $this->logger->error('Stripe : remboursement partiel impossible ('.$e->getMessage().')', ['order' => $order->getReference()]);
+            throw new HttpException(502, 'Stripe a refusé le remboursement : '.$e->getMessage());
+        }
+        $order->updateRefund($id, ['status' => 'done', 'stripeRefundId' => $stripeId]);
+        $this->em->flush();
+        if ($partial['restocked']) {
+            $this->stock->restockLines($order, array_column($partial['items'], 'qty', 'index'));
+        }
+        $this->sendPartialRefund($order, $id);
+    }
+
+    /** Remboursement de tout ce qui reste (total, ou solde après des remboursements partiels) */
+    private function refundEverything(Order $order): void
+    {
+        try {
+            $this->stripe->refund($order, $order->getRefunds() === [] ? null : $order->getRefundableCents());
         } catch (\Throwable $e) {
             $this->logger->error('Stripe : remboursement impossible ('.$e->getMessage().')', ['order' => $order->getReference()]);
             throw new HttpException(502, 'Stripe a refusé le remboursement : '.$e->getMessage());
         }
         $this->markRefunded($order);
+    }
+
+    /**
+     * Vérifie et chiffre une demande de remboursement partiel (montants recalculés à partir de la commande, jamais du navigateur).
+     *
+     * @return array{amountCents: int, at: string, items: list<array{index: int, qty: int, name: string, unitCents: int}>, otherCents: int, reason: ?string, restocked: bool}
+     */
+    private function partialRefund(Order $order, array $request): array
+    {
+        $lines = $order->getItems();
+        $already = $order->getRefundedQtyByIndex();
+        $items = [];
+        $errors = [];
+        foreach (\is_array($request['items'] ?? null) ? $request['items'] : [] as $k => $line) {
+            $index = \is_array($line) && is_numeric($line['index'] ?? null) ? (int) $line['index'] : -1;
+            $qty = \is_array($line) && is_numeric($line['qty'] ?? null) ? (int) $line['qty'] : 0;
+            if ($qty === 0) {
+                continue;
+            }
+            if (!isset($lines[$index]) || $qty < 0) {
+                $errors["items.$k"] = 'Ligne de commande inconnue.';
+                continue;
+            }
+            $left = (int) $lines[$index]['qty'] - ($already[$index] ?? 0);
+            if ($qty > $left) {
+                $errors["items.$k"] = $left === 0 ? 'Cet article est déjà remboursé.' : "Au plus $left pour cet article.";
+                continue;
+            }
+            $items[] = [
+                'index' => $index, 'qty' => $qty, 'name' => (string) $lines[$index]['name'],
+                'unitCents' => Money::toCents($lines[$index]['price']),
+            ];
+        }
+        $other = $request['other'] ?? 0;
+        $otherCents = is_numeric($other) ? Money::toCents($other) : -1;
+        if ($otherCents < 0) {
+            $errors['other'] = 'Montant invalide.';
+        }
+        $reason = trim((string) ($request['reason'] ?? ''));
+        if (mb_strlen($reason) > 200) {
+            $errors['reason'] = '200 caractères au maximum.';
+        }
+        $amount = array_sum(array_map(static fn (array $i) => $i['qty'] * $i['unitCents'], $items)) + max(0, $otherCents);
+        if ($errors === [] && $amount <= 0) {
+            $errors['other'] = 'Choisissez au moins un article ou indiquez un montant.';
+        }
+        if ($errors === [] && $amount > $order->getRefundableCents()) {
+            $errors['other'] = 'Au plus '.number_format($order->getRefundableCents() / 100, 2, ',', ' ').' € peuvent encore être remboursés.';
+        }
+        if ($errors !== []) {
+            throw new ValidationFailedException($errors);
+        }
+
+        return [
+            'amountCents' => $amount,
+            'at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DATE_ATOM),
+            'items' => $items,
+            'otherCents' => $otherCents,
+            'reason' => $reason !== '' ? $reason : null,
+            'restocked' => $items !== [] && (bool) ($request['restock'] ?? false),
+        ];
+    }
+
+    /** Avoir partiel (numéro attribué maintenant) joint à l'e-mail du client */
+    private function sendPartialRefund(Order $order, int $refundId): void
+    {
+        $pdf = null;
+        try {
+            $pdf = [$this->invoices->renderPartialCreditNote($order, $refundId), $this->invoices->partialCreditNoteFileName($order, $refundId)];
+        } catch (\Throwable $e) {
+            $this->logger->error('Avoir partiel non généré ('.$e->getMessage().')', ['order' => $order->getReference()]);
+        }
+        $this->mailer->sendPartialRefund($order, (array) $order->getRefund($refundId), $pdf);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -167,7 +281,18 @@ final class PaymentService
             return;
         }
         if (($charge['refunded'] ?? false) !== true) {
-            $this->logger->info('Stripe : remboursement partiel, la commande garde son statut.', ['order' => $order->getReference()]);
+            // Remboursement partiel fait depuis le tableau de bord Stripe (ceux du back-office sont déjà enregistrés) :
+            // on enregistre la différence, avec son avoir et l'e-mail au client
+            $stripeTotal = (int) ($charge['amount_refunded'] ?? 0);
+            $missing = $stripeTotal - $order->getPartialRefundedCents();
+            if ($order->getRefundedAt() === null && $missing > 0 && $missing < $order->getRefundableCents()) {
+                $id = $order->addRefund([
+                    'amountCents' => $missing, 'at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DATE_ATOM),
+                    'items' => [], 'otherCents' => $missing, 'reason' => null, 'restocked' => false, 'status' => 'done', 'source' => 'stripe',
+                ]);
+                $this->em->flush();
+                $this->sendPartialRefund($order, $id);
+            }
 
             return;
         }

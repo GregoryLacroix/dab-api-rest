@@ -500,3 +500,15 @@ Les clients de la version anglaise du site (`/en/…`) reçoivent leurs e-mails 
 - Montants : « 25,00 € » en français, « €25.00 » en anglais (e-mails).
 
 Tests : `tests/Integration/EnglishEmailsTest.php`.
+
+## Remboursements partiels
+
+Dans **Commandes**, le bouton « Rembourser… » d'une commande payée ouvre une fenêtre :
+- **Une partie** : choisir des articles (quantité par ligne) et/ou un **autre montant** (frais de port, geste commercial), un motif facultatif, et « remettre ces articles en vente ». La commande garde son statut.
+- **Tout ce qui reste** : remboursement du total (ou du solde après des remboursements partiels) ; la commande passe à « annulée », comme avant.
+
+Chaque remboursement partiel a **son propre avoir** (série AV, comme les autres), envoyé au client avec un e-mail (français ou anglais) et téléchargeable dans le back-office et dans « Mon compte ». L'avoir du solde déduit ce qui a déjà été remboursé. Un remboursement partiel fait directement dans le tableau de bord Stripe est aussi enregistré (webhook `charge.refunded`), sans articles. L'export comptable contient une ligne « Avoir partiel » par remboursement et une ligne « Avoir (solde) ».
+
+Les montants sont recalculés par l'API à partir de la commande (jamais du navigateur), et on ne peut pas rembourser plus que ce qui reste. Le remboursement est enregistré juste avant l'appel à Stripe, pour que le webhook qui arrive aussitôt ne le compte pas deux fois ; si Stripe refuse, il est effacé.
+
+Base : nouvelle colonne `shop_order.refunds` (JSON) → migration à générer avec `php bin/console doctrine:migrations:diff`. Tests : `tests/Integration/PartialRefundTest.php` (Stripe simulé par `tests/Support/FakeStripeGateway.php`) et `PaymentWebhookTest`.

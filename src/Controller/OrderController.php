@@ -199,13 +199,14 @@ final class OrderController extends ApiController
         return ['carrier' => $carrier !== '' ? $carrier : null, 'number' => $number, 'url' => $url !== '' ? $url : TrackingLinks::urlFor($carrier, $number)];
     }
 
-    // Remboursement total d'une commande payée en ligne (puis statut « annulée »)
+    // Remboursement d'une commande payée en ligne. Corps vide : tout ce qui reste (puis statut « annulée »).
+    // Corps { items: [{ index, qty }], other: euros, reason, restock } : remboursement partiel (la commande garde son statut).
     #[Route('/{ref}/refund', name: 'api_orders_refund', requirements: ['ref' => 'CMD-\d+'], methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function refund(string $ref): JsonResponse
+    public function refund(string $ref, Request $request): JsonResponse
     {
         $order = $this->find($ref);
-        $this->payments->refund($order);
+        $this->payments->refund($order, trim($request->getContent()) === '' ? [] : $this->body($request));
 
         return new JsonResponse($order->toArray());
     }
@@ -234,17 +235,29 @@ final class OrderController extends ApiController
     // Avoir PDF d'une commande remboursée (annule la facture) : mêmes droits d'accès que la facture
     #[Route('/{ref}/credit-note', name: 'api_orders_credit_note', requirements: ['ref' => 'CMD-\d+'], methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
-    public function creditNote(string $ref): Response
+    public function creditNote(string $ref, Request $request): Response
     {
         $order = $this->findAccessible($ref);
-        if (!$order->isCreditNoteable()) {
-            throw new ConflictHttpException('Aucun avoir pour cette commande (elle n’a pas été remboursée).');
+        // ?refund=2 : avoir du 2e remboursement partiel
+        $refundId = $request->query->getInt('refund');
+        if ($refundId > 0) {
+            $refund = $order->getRefund($refundId);
+            if ($refund === null || ($refund['status'] ?? 'done') !== 'done') {
+                throw new ConflictHttpException('Aucun avoir pour ce remboursement.');
+            }
+            $pdf = $this->invoices->renderPartialCreditNote($order, $refundId);
+            $fileName = $this->invoices->partialCreditNoteFileName($order, $refundId);
+        } else {
+            if (!$order->isCreditNoteable()) {
+                throw new ConflictHttpException('Aucun avoir pour cette commande (elle n’a pas été remboursée).');
+            }
+            $pdf = $this->invoices->renderCreditNote($order);
+            $fileName = $this->invoices->creditNoteFileName($order);
         }
-        $pdf = $this->invoices->renderCreditNote($order);
 
         return new Response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $this->invoices->creditNoteFileName($order)),
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $fileName),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);

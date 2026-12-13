@@ -36,8 +36,16 @@ final class AccountingController extends ApiController
             if ($o->getPaidAt() !== null && $o->getPaidAt() >= $from && $o->getPaidAt() < $to) {
                 $rows[] = [$o->getPaidAt(), $this->line($o, 1, 'Facture', $o->getInvoiceNumber(), $o->getPaidAt(), $paris)];
             }
+            foreach ($o->getRefunds() as $r) {
+                $at = new \DateTimeImmutable($r['at']);
+                if (($r['status'] ?? 'done') === 'done' && $at >= $from && $at < $to) {
+                    $rows[] = [$at, $this->partialLine($o, $r, $at, $paris)];
+                }
+            }
             if ($o->getRefundedAt() !== null && $o->getRefundedAt() >= $from && $o->getRefundedAt() < $to) {
-                $rows[] = [$o->getRefundedAt(), $this->line($o, -1, 'Avoir', $o->getCreditNoteNumber(), $o->getRefundedAt(), $paris)];
+                $rows[] = [$o->getRefundedAt(), $o->getPartialRefundedCents() > 0
+                    ? $this->balanceLine($o, $paris) // solde après remboursements partiels : seul le total a un sens
+                    : $this->line($o, -1, 'Avoir', $o->getCreditNoteNumber(), $o->getRefundedAt(), $paris)];
             }
         }
         usort($rows, static fn (array $a, array $b) => $a[0] <=> $b[0]);
@@ -67,6 +75,27 @@ final class AccountingController extends ApiController
             $date->setTimezone($tz)->format('d/m/Y'), $type, $number ?? '', $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
             $this->eur($sign * $articles), $this->eur(-$sign * $o->getBundleCents()), $this->eur(-$sign * $o->getPromoCents()), $this->eur(-$sign * $o->getGiftCents()),
             $this->eur($sign * $o->getGiftWrapCents()), $this->eur($sign * $o->getShippingCents()), $this->eur($sign * $o->getTotalCents()),
+            $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
+        ];
+    }
+
+    /** Avoir d'un remboursement partiel : articles remboursés dans « Articles », autre montant (port, geste…) dans « Livraison » */
+    private function partialLine(Order $o, array $r, \DateTimeImmutable $at, \DateTimeZone $tz): array
+    {
+        $articles = array_sum(array_map(static fn (array $i) => (int) $i['unitCents'] * (int) $i['qty'], $r['items'] ?? []));
+
+        return [
+            $at->setTimezone($tz)->format('d/m/Y'), 'Avoir partiel', (string) ($r['creditNoteNumber'] ?? ''), $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
+            $this->eur(-$articles), '', '', '', '', $this->eur(-(int) ($r['otherCents'] ?? 0)), $this->eur(-(int) $r['amountCents']),
+            $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
+        ];
+    }
+
+    private function balanceLine(Order $o, \DateTimeZone $tz): array
+    {
+        return [
+            $o->getRefundedAt()->setTimezone($tz)->format('d/m/Y'), 'Avoir (solde)', $o->getCreditNoteNumber() ?? '', $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
+            '', '', '', '', '', '', $this->eur(-$o->getFinalRefundCents()),
             $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
         ];
     }

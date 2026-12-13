@@ -107,8 +107,34 @@ final class PaymentWebhookTest extends WebTestCase
         ]]]);
 
         self::assertResponseIsSuccessful();
-        self::assertSame(OrderStatus::Paid, $this->reload($this->order)->getStatus());
+        $order = $this->reload($this->order);
+        self::assertSame(OrderStatus::Paid, $order->getStatus());
         self::assertSame(0, $this->stockOf($this->galet));
+        // Remboursement partiel fait depuis le tableau de bord Stripe : enregistré, avec son avoir et l'e-mail au client
+        self::assertCount(1, $order->getRefunds());
+        self::assertSame(500, $order->getRefunds()[0]['amountCents']);
+        self::assertSame('stripe', $order->getRefunds()[0]['source']);
+        self::assertMatchesRegularExpression('/^AV-\d{4}-0001$/', (string) $order->getRefunds()[0]['creditNoteNumber']);
+        self::assertSame(2000, $order->getRefundableCents());
+        self::assertEmailCount(1);
+
+        // Le même événement renvoyé par Stripe ne crée pas un 2e remboursement
+        $this->sendWebhook(['id' => 'evt_partial', 'object' => 'event', 'type' => 'charge.refunded', 'data' => ['object' => [
+            'id' => 'ch_test_1', 'object' => 'charge', 'payment_intent' => 'pi_test_123', 'refunded' => false, 'amount_refunded' => 500,
+        ]]]);
+        self::assertCount(1, $this->reload($this->order)->getRefunds());
+        self::assertEmailCount(0);
+
+        // Puis le solde est remboursé : commande annulée, avoir du solde (20 €), pièce remise en vente
+        $this->sendWebhook(['id' => 'evt_rest', 'object' => 'event', 'type' => 'charge.refunded', 'data' => ['object' => [
+            'id' => 'ch_test_1', 'object' => 'charge', 'payment_intent' => 'pi_test_123', 'refunded' => true, 'amount_refunded' => 2500,
+        ]]]);
+        $order = $this->reload($this->order);
+        self::assertSame(OrderStatus::Cancelled, $order->getStatus());
+        self::assertSame(2000, $order->getFinalRefundCents());
+        self::assertMatchesRegularExpression('/^AV-\d{4}-0002$/', (string) $order->getCreditNoteNumber());
+        self::assertSame(1, $this->stockOf($this->galet));
+        self::assertStringContainsString('20,00 €', (string) self::getMailerMessage(0)?->getTextBody());
     }
 
     public function testForgedSignatureIsRejected(): void

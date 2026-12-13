@@ -81,6 +81,15 @@ class Order
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $creditNotedAt = null;
 
+    /**
+     * Remboursements PARTIELS (la commande reste payée), du plus ancien au plus récent. Chacun a son propre avoir.
+     * Le remboursement du solde (total) reste porté par refundedAt / creditNoteNumber ci-dessus.
+     * Forme : [{ id, amountCents, at, items: [{ index, qty, name, unitCents }], otherCents, reason, restocked, status: pending|done,
+     *           stripeRefundId, source: admin|stripe, creditNoteNumber, creditNotedAt }]
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $refunds = null;
+
     // Expédition : transporteur, numéro et lien de suivi, saisis dans le back-office au passage à « expédiée »
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $carrier = null;
@@ -222,6 +231,93 @@ class Order
     public function getCreditNotedAt(): ?\DateTimeImmutable { return $this->creditNotedAt; }
     public function setCreditNote(string $number, \DateTimeImmutable $at): static { $this->creditNoteNumber = $number; $this->creditNotedAt = $at; return $this; }
     /** Un avoir existe (ou peut être établi) pour une commande payée puis remboursée. */
+    /** @return list<array<string, mixed>> */
+    public function getRefunds(): array { return $this->refunds ?? []; }
+
+    /** Ajoute un remboursement partiel (numéroté 1, 2…) et renvoie son numéro. */
+    public function addRefund(array $refund): int
+    {
+        $refunds = $this->getRefunds();
+        $id = \count($refunds) === 0 ? 1 : max(array_column($refunds, 'id')) + 1;
+        $refunds[] = ['id' => $id] + $refund;
+        $this->refunds = $refunds;
+
+        return $id;
+    }
+
+    public function getRefund(int $id): ?array
+    {
+        foreach ($this->getRefunds() as $r) {
+            if ($r['id'] === $id) {
+                return $r;
+            }
+        }
+
+        return null;
+    }
+
+    public function updateRefund(int $id, array $changes): static
+    {
+        $this->refunds = array_map(static fn (array $r) => $r['id'] === $id ? array_replace($r, $changes) : $r, $this->getRefunds());
+
+        return $this;
+    }
+
+    public function removeRefund(int $id): static
+    {
+        $left = array_values(array_filter($this->getRefunds(), static fn (array $r) => $r['id'] !== $id));
+        $this->refunds = $left === [] ? null : $left;
+
+        return $this;
+    }
+
+    /** Total déjà rendu par des remboursements partiels (en attente de Stripe compris) */
+    public function getPartialRefundedCents(): int
+    {
+        return array_sum(array_map(static fn (array $r) => (int) $r['amountCents'], $this->getRefunds()));
+    }
+
+    /** Ce qu'il reste à rembourser (0 si la commande est entièrement remboursée) */
+    public function getRefundableCents(): int
+    {
+        return $this->refundedAt !== null ? 0 : max(0, $this->totalCents - $this->getPartialRefundedCents());
+    }
+
+    /** Montant du remboursement final (solde) : total moins les remboursements partiels */
+    public function getFinalRefundCents(): int
+    {
+        return max(0, $this->totalCents - $this->getPartialRefundedCents());
+    }
+
+    /** @return array<int, int> index de ligne => quantité déjà remboursée (partiellement) */
+    public function getRefundedQtyByIndex(): array
+    {
+        $qty = [];
+        foreach ($this->getRefunds() as $r) {
+            foreach ($r['items'] ?? [] as $i) {
+                $qty[(int) $i['index']] = ($qty[(int) $i['index']] ?? 0) + (int) $i['qty'];
+            }
+        }
+
+        return $qty;
+    }
+
+    /** @return array<int, int> index de ligne => quantité déjà remise en stock lors d'un remboursement partiel */
+    public function getRestockedQtyByIndex(): array
+    {
+        $qty = [];
+        foreach ($this->getRefunds() as $r) {
+            if (!($r['restocked'] ?? false)) {
+                continue;
+            }
+            foreach ($r['items'] ?? [] as $i) {
+                $qty[(int) $i['index']] = ($qty[(int) $i['index']] ?? 0) + (int) $i['qty'];
+            }
+        }
+
+        return $qty;
+    }
+
     public function isCreditNoteable(): bool
     {
         return $this->refundedAt !== null && ($this->paidAt !== null || $this->invoiceNumber !== null);
@@ -278,6 +374,21 @@ class Order
                 'online' => $this->stripeSessionId !== null,
                 'paidAt' => $this->paidAt?->format(\DATE_ATOM),
                 'refundedAt' => $this->refundedAt?->format(\DATE_ATOM),
+                // Remboursements partiels (chacun avec son avoir) et ce qu'il reste à rembourser
+                'refunds' => array_map(static fn (array $r) => [
+                    'id' => $r['id'],
+                    'amount' => Money::fromCents((int) $r['amountCents']),
+                    'at' => $r['at'],
+                    'items' => array_map(static fn (array $i) => ['index' => $i['index'], 'qty' => $i['qty'], 'name' => $i['name']], $r['items'] ?? []),
+                    'other' => Money::fromCents((int) ($r['otherCents'] ?? 0)),
+                    'reason' => $r['reason'] ?? null,
+                    'restocked' => (bool) ($r['restocked'] ?? false),
+                    'pending' => ($r['status'] ?? 'done') === 'pending',
+                    'source' => $r['source'] ?? 'admin',
+                    'creditNote' => $r['creditNoteNumber'] ?? null,
+                ], $this->getRefunds()),
+                'refunded' => Money::fromCents($this->refundedAt !== null ? $this->totalCents : $this->getPartialRefundedCents()),
+                'refundable' => Money::fromCents($this->paidAt !== null ? $this->getRefundableCents() : 0),
             ],
             'shipping' => $this->shippingAddress,
             'invoice' => ['available' => $this->isInvoiceable(), 'number' => $this->invoiceNumber],

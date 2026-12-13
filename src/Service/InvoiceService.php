@@ -55,6 +55,39 @@ final class InvoiceService
         return $this->build($order, true);
     }
 
+    /** PDF de l'avoir d'un remboursement PARTIEL (n° $refundId de la commande) ; attribue son numéro si besoin. */
+    public function renderPartialCreditNote(Order $order, int $refundId): string
+    {
+        if ($order->getRefund($refundId) === null) {
+            throw new \InvalidArgumentException('Remboursement inconnu.');
+        }
+
+        return $this->build($order, true, $refundId);
+    }
+
+    /** Numéro d'avoir d'un remboursement partiel (même série AV que les avoirs totaux) */
+    public function ensurePartialCreditNoteNumber(Order $order, int $refundId): string
+    {
+        $refund = $order->getRefund($refundId) ?? throw new \InvalidArgumentException('Remboursement inconnu.');
+        if (($refund['creditNoteNumber'] ?? null) !== null) {
+            return $refund['creditNoteNumber'];
+        }
+        $this->ensureNumber($order);
+        $year = (new \DateTimeImmutable($refund['at']))->format('Y');
+        $this->assign('AV', 'credit_counter_', $year, fn (string $n) => $order->updateRefund($refundId, [
+            'creditNoteNumber' => $n, 'creditNotedAt' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DATE_ATOM),
+        ]));
+
+        return (string) $order->getRefund($refundId)['creditNoteNumber'];
+    }
+
+    public function partialCreditNoteFileName(Order $order, int $refundId): string
+    {
+        $number = $order->getRefund($refundId)['creditNoteNumber'] ?? $order->getReference().'-'.$refundId;
+
+        return ($order->getLocale() === 'en' ? 'credit-note-' : 'avoir-').$number.'.pdf';
+    }
+
     /**
      * Compteur par année et par série, verrouillé le temps de la transaction : deux opérations simultanées n'obtiennent jamais le même
      * numéro, et un échec d'enregistrement ne laisse pas de trou dans la série (règle comptable).
@@ -77,13 +110,18 @@ final class InvoiceService
     }
 
     /** Facture ($credit = false) ou avoir ($credit = true) : même mise en page, montants négatifs pour l'avoir. */
-    private function build(Order $order, bool $credit): string
+    private function build(Order $order, bool $credit, ?int $refundId = null): string
     {
         $invoiceNumber = $this->ensureNumber($order);
-        $number = $credit ? $this->ensureCreditNoteNumber($order) : $invoiceNumber;
+        $partial = $refundId !== null ? $order->getRefund($refundId) : null;
+        $number = $partial !== null ? $this->ensurePartialCreditNoteNumber($order, $refundId) : ($credit ? $this->ensureCreditNoteNumber($order) : $invoiceNumber);
+        if ($partial !== null) {
+            $partial = $order->getRefund($refundId); // avec son numéro
+        }
         $legal = $this->content->get()['legal'] ?? [];
-        $when = $credit ? ($order->getCreditNotedAt() ?? $order->getRefundedAt() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
-            : ($order->getPaidAt() ?? $order->getCreatedAt());
+        $when = $partial !== null ? new \DateTimeImmutable($partial['creditNotedAt'] ?? $partial['at'])
+            : ($credit ? ($order->getCreditNotedAt() ?? $order->getRefundedAt() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            : ($order->getPaidAt() ?? $order->getCreatedAt()));
         $sign = $credit ? -1 : 1;
         $paris = new \DateTimeZone('Europe/Paris');
         // Client anglophone : le document reste une facture française, avec chaque intitulé suivi de sa traduction (« Facture / Invoice »)
@@ -127,7 +165,9 @@ final class InvoiceService
         $pdf->Cell(0, 4.6, $this->t($L('Commande', 'Order').' : '.$order->getReference()), 0, 1, 'R');
         if ($credit) {
             $pdf->SetX(120);
-            $pdf->Cell(0, 4.6, $this->t(($en ? 'Annule / Cancels ' : 'Annule la facture ').$invoiceNumber), 0, 1, 'R');
+            $pdf->Cell(0, 4.6, $this->t($partial !== null
+                ? ($en ? 'Facture / Invoice ' : 'Se rapporte à la facture ').$invoiceNumber
+                : ($en ? 'Annule / Cancels ' : 'Annule la facture ').$invoiceNumber), 0, 1, 'R');
         }
 
         // --- Client
@@ -159,6 +199,19 @@ final class InvoiceService
 
         $pdf->SetFont('Helvetica', '', 10);
         $itemsCents = 0;
+        if ($partial !== null) {
+            // Avoir partiel : seulement les articles remboursés, et l'éventuel autre montant (frais de port, geste commercial…)
+            $orderItems = $order->getItems();
+            foreach ($partial['items'] ?? [] as $i) {
+                $label = AppMailer::itemName($orderItems[$i['index']] ?? ['name' => $i['name']], $en ? 'en' : 'fr');
+                $this->row($pdf, $x, $w, $label, (string) $i['qty'], $this->eur(-(int) $i['unitCents']), $this->eur(-(int) $i['unitCents'] * (int) $i['qty']));
+            }
+            if (($partial['otherCents'] ?? 0) > 0) {
+                $label = $L('Remboursement', 'Refund').(($partial['reason'] ?? null) ? ' – '.$partial['reason'] : '');
+                $this->row($pdf, $x, $w, $label, '1', $this->eur(-(int) $partial['otherCents']), $this->eur(-(int) $partial['otherCents']));
+            }
+            $totalCents = -(int) $partial['amountCents'];
+        } else {
         foreach ($order->getItems() as $item) {
             $qty = (int) $item['qty'];
             $unitCents = (int) round(((float) $item['price']) * 100);
@@ -191,6 +244,15 @@ final class InvoiceService
         if ($shippingCents > 0) {
             $this->row($pdf, $x, $w, $L('Livraison', 'Delivery'), '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
         }
+        $totalCents = $sign * $order->getTotalCents();
+        // Avoir du solde après des remboursements partiels : ce qui a déjà été rendu (avec ses avoirs) n'est pas remboursé une 2e fois
+        if ($credit && $order->getPartialRefundedCents() > 0) {
+            $numbers = array_filter(array_map(static fn (array $r) => $r['creditNoteNumber'] ?? null, $order->getRefunds()));
+            $label = $L('Déjà remboursé', 'Already refunded').($numbers !== [] ? ' ('.implode(', ', $numbers).')' : '');
+            $this->row($pdf, $x, $w, $label, '1', $this->eur($order->getPartialRefundedCents()), $this->eur($order->getPartialRefundedCents()));
+            $totalCents = -$order->getFinalRefundCents();
+        }
+        }
 
         // --- Total
         $pdf->Ln(2);
@@ -199,7 +261,7 @@ final class InvoiceService
         $pdf->Ln(2);
         $pdf->SetFont('Helvetica', 'B', 12);
         $pdf->Cell($w['name'] + $w['qty'] + $w['unit'], 8, $this->t($credit ? $L('Total TTC remboursé (euros)', 'Total refunded incl. VAT') : $L('Total TTC (euros)', 'Total incl. VAT')), 0, 0, 'R');
-        $pdf->Cell($w['total'], 8, $this->t($this->eur($sign * $order->getTotalCents())), 0, 1, 'R');
+        $pdf->Cell($w['total'], 8, $this->t($this->eur($totalCents)), 0, 1, 'R');
 
         // --- Mentions
         $pdf->Ln(4);
@@ -208,8 +270,12 @@ final class InvoiceService
         if ($vat !== '') {
             $pdf->MultiCell(0, 4.6, $this->t($vat), 0, 'L');
         }
-        if ($credit) {
-            $paidLine = 'Avoir établi suite au remboursement intégral de la facture '.$invoiceNumber
+        if ($partial !== null) {
+            $paidLine = 'Avoir établi suite au remboursement partiel de la facture '.$invoiceNumber
+                .' du '.($order->getPaidAt() ?? $order->getCreatedAt())->setTimezone($paris)->format('d/m/Y')
+                .'. Remboursement effectué le '.(new \DateTimeImmutable($partial['at']))->setTimezone($paris)->format('d/m/Y').' sur le moyen de paiement d’origine.';
+        } elseif ($credit) {
+            $paidLine = 'Avoir établi suite au remboursement '.($order->getPartialRefundedCents() > 0 ? 'du solde' : 'intégral').' de la facture '.$invoiceNumber
                 .' du '.($order->getPaidAt() ?? $order->getCreatedAt())->setTimezone($paris)->format('d/m/Y')
                 .($order->getRefundedAt() !== null ? '. Remboursement effectué le '.$order->getRefundedAt()->setTimezone($paris)->format('d/m/Y').' sur le moyen de paiement d’origine.' : '.');
         } else {
@@ -221,10 +287,13 @@ final class InvoiceService
         if ($en) {
             // Traduction des mentions (le texte français fait foi)
             $paidDate = ($order->getPaidAt() ?? $order->getCreatedAt())->setTimezone($paris)->format('d/m/Y');
-            $english = $credit
-                ? 'Credit note issued following the full refund of invoice '.$invoiceNumber.' dated '.$paidDate.'.'
+            $english = $partial !== null
+                ? 'Credit note issued following the partial refund of invoice '.$invoiceNumber.' dated '.$paidDate.'. Refunded on '
+                    .(new \DateTimeImmutable($partial['at']))->setTimezone($paris)->format('d/m/Y').' to the original payment method.'
+                : ($credit
+                ? 'Credit note issued following the '.($order->getPartialRefundedCents() > 0 ? 'refund of the balance' : 'full refund').' of invoice '.$invoiceNumber.' dated '.$paidDate.'.'
                     .($order->getRefundedAt() !== null ? ' Refunded on '.$order->getRefundedAt()->setTimezone($paris)->format('d/m/Y').' to the original payment method.' : '')
-                : ($order->getPaidAt() !== null ? 'Invoice paid on '.$paidDate.' by secure online payment.' : 'Invoice paid.');
+                : ($order->getPaidAt() !== null ? 'Invoice paid on '.$paidDate.' by secure online payment.' : 'Invoice paid.'));
             if (str_contains($vat, '293 B')) {
                 $english = 'VAT not applicable (article 293 B of the French tax code). '.$english;
             }
@@ -240,8 +309,10 @@ final class InvoiceService
         $pdf->SetTextColor(110, 100, 85);
         $pdf->MultiCell(0, 4, $this->t(
             'Les galets d’Ambre – '.$this->field($legal, 'company').' – SIRET '.$this->field($legal, 'siret')."\n".
-            ($credit ? 'Cet avoir annule la facture '.$invoiceNumber.' pour le montant indiqué.' : 'Conservez cette facture : elle fait office de justificatif d’achat (garanties légales de conformité).')
-            .($en ? "\n".($credit ? 'This credit note cancels invoice '.$invoiceNumber.' for the amount shown.' : 'Keep this invoice: it is your proof of purchase (legal guarantee of conformity).') : '')
+            ($partial !== null ? 'Cet avoir réduit la facture '.$invoiceNumber.' du montant indiqué.'
+                : ($credit ? 'Cet avoir annule la facture '.$invoiceNumber.' pour le montant indiqué.' : 'Conservez cette facture : elle fait office de justificatif d’achat (garanties légales de conformité).'))
+            .($en ? "\n".($partial !== null ? 'This credit note reduces invoice '.$invoiceNumber.' by the amount shown.'
+                : ($credit ? 'This credit note cancels invoice '.$invoiceNumber.' for the amount shown.' : 'Keep this invoice: it is your proof of purchase (legal guarantee of conformity).')) : '')
         ), 0, 'C');
         $pdf->SetAutoPageBreak(true, 22);
 

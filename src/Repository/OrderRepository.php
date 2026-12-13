@@ -177,7 +177,8 @@ class OrderRepository extends ServiceEntityRepository
     public function findForAccounting(\DateTimeImmutable $from, \DateTimeImmutable $to): array
     {
         return $this->createQueryBuilder('o')
-            ->where('(o.paidAt >= :from AND o.paidAt < :to) OR (o.refundedAt >= :from AND o.refundedAt < :to AND o.paidAt IS NOT NULL)')
+            // + les commandes ayant des remboursements partiels (leurs dates sont dans le JSON : triées ensuite par le contrôleur)
+            ->where('(o.paidAt >= :from AND o.paidAt < :to) OR (o.refundedAt >= :from AND o.refundedAt < :to AND o.paidAt IS NOT NULL) OR (o.refunds IS NOT NULL AND o.paidAt IS NOT NULL)')
             ->setParameter('from', $from, Types::DATETIME_IMMUTABLE)->setParameter('to', $to, Types::DATETIME_IMMUTABLE)
             ->orderBy('o.id', 'ASC')->getQuery()->getResult();
     }

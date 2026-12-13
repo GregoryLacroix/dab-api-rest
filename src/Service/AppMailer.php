@@ -431,7 +431,7 @@ final class AppMailer
     {
         $lang = $order->getLocale();
         $ref = $order->getReference();
-        $amount = $this->eur($order->getTotalCents() / 100, $lang);
+        $amount = $this->eur($order->getFinalRefundCents() / 100, $lang); // après des remboursements partiels : le solde
         if ($lang === 'en') {
             $html = $this->layout('Your order has been refunded',
                 '<p>Hello '.$this->e($order->getCustomerName()).', we have refunded your order <strong>'.$ref.'</strong>: <strong>'.$amount.'</strong>.</p>'
@@ -705,6 +705,49 @@ final class AppMailer
         $text = "Nouvel avis ({$r->getRating()}/5) de {$r->getAuthorName()} sur {$r->getProduct()->getName()} :\n\n{$r->getBody()}\n\nModérer : $url\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', 'Nouvel avis à modérer – '.$r->getProduct()->getName(), $text, $html);
+    }
+
+    /**
+     * Remboursement PARTIEL : ce qui est rendu (articles et/ou autre montant), avec l'avoir correspondant en pièce jointe.
+     *
+     * @param array<string, mixed> $refund un élément de Order::getRefunds()
+     * @param array{0: string, 1: string}|null $creditNotePdf
+     */
+    public function sendPartialRefund(Order $order, array $refund, ?array $creditNotePdf = null): bool
+    {
+        $lang = $order->getLocale();
+        $en = $lang === 'en';
+        $ref = $order->getReference();
+        $amount = $this->eur(((int) $refund['amountCents']) / 100, $lang);
+        $items = $order->getItems();
+        $rows = [];
+        foreach ($refund['items'] ?? [] as $i) {
+            $rows[] = (int) $i['qty'].' × '.self::itemName($items[$i['index']] ?? ['name' => $i['name']], $lang);
+        }
+        if (($refund['otherCents'] ?? 0) > 0) {
+            $rows[] = ($en ? 'Other amount' : 'Autre montant').(($refund['reason'] ?? null) ? ' ('.$refund['reason'].')' : '').' : '.$this->eur(((int) $refund['otherCents']) / 100, $lang);
+        }
+        $list = $rows === [] ? '' : '<ul style="padding-left:20px">'.implode('', array_map(fn (string $r) => '<li>'.$this->e($r).'</li>', $rows)).'</ul>';
+        $listText = $rows === [] ? '' : '- '.implode("\n- ", $rows)."\n";
+
+        if ($en) {
+            $html = $this->layout('Partial refund of your order',
+                '<p>Hello '.$this->e($order->getCustomerName()).', we have refunded <strong>'.$amount.'</strong> on your order <strong>'.$ref.'</strong>.</p>'.$list
+                .'<p>The amount will be credited back to your original payment method within 5 to 10 working days, depending on your bank. The rest of your order is unchanged.</p>'
+                .($creditNotePdf !== null ? '<p>The corresponding credit note is attached (French document with English labels).</p>' : '')
+                .'<p style="font-size:13px;color:#6b5f50">A question? Simply reply to this e-mail.</p>');
+            $text = "Hello {$order->getCustomerName()},\n\nWe have refunded $amount on your order $ref.\n$listText\nThe amount will be credited back to your original payment method within 5 to 10 working days, depending on your bank.\n";
+
+            return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Partial refund of your order '.$ref, $text, $html, null, $creditNotePdf);
+        }
+        $html = $this->layout('Remboursement partiel de votre commande',
+            '<p>Bonjour '.$this->e($order->getCustomerName()).', nous vous avons remboursé <strong>'.$amount.'</strong> sur votre commande <strong>'.$ref.'</strong>.</p>'.$list
+            .'<p>Le montant revient sur votre moyen de paiement d’origine sous 5 à 10 jours ouvrés, selon votre banque. Le reste de votre commande est inchangé.</p>'
+            .($creditNotePdf !== null ? '<p>Vous trouverez l’avoir correspondant en pièce jointe.</p>' : '')
+            .'<p style="font-size:13px;color:#6b5f50">Une question ? Répondez simplement à cet e-mail.</p>');
+        $text = "Bonjour {$order->getCustomerName()},\n\nNous vous avons remboursé $amount sur votre commande $ref.\n$listText\nLe montant revient sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés, selon votre banque.\n";
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Remboursement partiel de votre commande '.$ref, $text, $html, null, $creditNotePdf);
     }
 
     /** Carte cadeau payée : le code part à l'acheteur, et au destinataire s'il a été renseigné. */
