@@ -479,3 +479,13 @@ Le titulaire d'un compte reçoit un e-mail (date, heure de Paris, adresse IP, li
 - une connexion Google ou Facebook est rattachée à son compte existant.
 
 Une connexion normale ne déclenche pas d'alerte. Code : `AppMailer::sendSecurityAlert()` ; tests : `tests/Integration/SecurityAlertsTest.php`.
+
+## Back-office « Clients »
+
+Page `/admin/clients` (API : `GET /api/admin/customers`, `/summary`, `/{id}`, réservé aux administrateurs, lecture seule) :
+- en haut : nombre de comptes, nouveaux comptes du mois, comptes ayant déjà commandé ;
+- liste triable (récents, anciens, nom) et recherche par nom ou e-mail ;
+- par client : commandes payées / expédiées / livrées et total dépensé (commandes du compte **et** commandes passées sans compte avec la même adresse e-mail), dernière commande, abonnement newsletter, double authentification, connexion Google/Facebook ;
+- fiche (clic sur le nom) : toutes ses commandes, avec un lien vers chacune dans la page Commandes.
+
+Tests : `tests/Integration/CustomerControllerTest.php`.

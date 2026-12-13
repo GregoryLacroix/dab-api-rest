@@ -208,4 +208,24 @@ class OrderRepository extends ServiceEntityRepository
             ->where('LOWER(o.customerEmail) = :e')->setParameter('e', mb_strtolower($email))
             ->getQuery()->execute();
     }
+
+    /**
+     * Back-office « Clients » : commandes de plusieurs comptes d'un coup (rattachées au compte, ou passées avec son adresse e-mail).
+     *
+     * @param int[] $userIds
+     * @param string[] $emails en minuscules
+     *
+     * @return Order[]
+     */
+    public function forPeople(array $userIds, array $emails): array
+    {
+        if ($userIds === [] && $emails === []) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('o')
+            ->where('IDENTITY(o.user) IN (:u) OR LOWER(o.customerEmail) IN (:e)')
+            ->setParameter('u', $userIds === [] ? [0] : $userIds)->setParameter('e', $emails === [] ? [''] : $emails)
+            ->orderBy('o.id', 'DESC')->getQuery()->getResult();
+    }
 }
