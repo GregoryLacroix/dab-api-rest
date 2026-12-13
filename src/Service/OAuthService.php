@@ -25,6 +25,7 @@ final class OAuthService
         private readonly EntityManagerInterface $em,
         private readonly UserRepository $users,
         private readonly OAuthIdentityRepository $identities,
+        private readonly AppMailer $mailer,
         #[Autowire('%kernel.secret%')] private readonly string $secret,
         #[Autowire('%env(API_PUBLIC_URL)%')] private readonly string $apiUrl,
         #[Autowire('%env(GOOGLE_CLIENT_ID)%')] string $googleId,
@@ -218,6 +219,7 @@ final class OAuthService
         $trusted = $this->config[$provider]['trustEmail'] === true && $profile['emailVerified'] === true;
 
         $user = $this->users->findOneByEmail($email);
+        $existing = $user !== null;
         if ($user !== null) {
             if (!$trusted) {
                 throw new OAuthFailure('account_exists');
@@ -234,6 +236,10 @@ final class OAuthService
         }
         $this->em->persist(new OAuthIdentity($user, $provider, $profile['subject']));
         $this->em->flush();
+        if ($existing) {
+            // Compte existant : Google/Facebook vient d'y être rattaché, son titulaire doit le savoir
+            $this->mailer->sendSecurityAlert($user, 'oauth_linked', ['provider' => $provider]);
+        }
 
         return $user;
     }

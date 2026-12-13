@@ -13,6 +13,7 @@ use App\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
@@ -33,7 +34,66 @@ final class AppMailer
         private readonly LoggerInterface $logger,
         #[Autowire('%env(MAIL_FROM)%')] private readonly string $from,
         #[Autowire('%env(FRONTEND_URL)%')] private readonly string $frontendUrl,
+        private readonly RequestStack $requests,
     ) {
+    }
+
+    /** Alertes de sécurité envoyées au titulaire du compte : [objet, phrase principale]. */
+    private const SECURITY_EVENTS = [
+        'password_reset' => ['Votre mot de passe a été modifié',
+            'Le mot de passe de votre compte vient d’être changé (lien « Mot de passe oublié »). Par sécurité, toutes les sessions ouvertes sur votre compte ont été fermées.'],
+        '2fa_enabled' => ['Double authentification activée',
+            'La double authentification est maintenant active sur votre compte : à chaque connexion, un code de votre application vous sera demandé. Gardez vos codes de secours en lieu sûr.'],
+        '2fa_disabled' => ['Double authentification désactivée',
+            'La double authentification vient d’être désactivée sur votre compte. Il n’est plus protégé que par votre mot de passe.'],
+        'recovery_regenerated' => ['Nouveaux codes de secours',
+            'De nouveaux codes de secours ont été créés pour votre compte. Les anciens ne fonctionnent plus.'],
+        'recovery_used' => ['Un code de secours a été utilisé',
+            'Un code de secours vient de servir à vous connecter à votre compte.'],
+        'oauth_linked' => ['Nouvelle façon de vous connecter',
+            'Votre compte peut désormais être ouvert avec %s.'],
+    ];
+
+    /**
+     * Alerte de sécurité : prévient le titulaire qu'une action sensible vient d'avoir lieu sur son compte (date, heure, adresse IP),
+     * avec la marche à suivre si ce n'était pas lui.
+     *
+     * @param array{provider?: string, codesLeft?: int} $context
+     */
+    public function sendSecurityAlert(User $user, string $event, array $context = []): bool
+    {
+        [$subject, $sentence] = self::SECURITY_EVENTS[$event] ?? throw new \InvalidArgumentException('Alerte inconnue : '.$event);
+        if ($event === 'oauth_linked') {
+            $sentence = \sprintf($sentence, ucfirst($context['provider'] ?? 'un service externe'));
+        }
+        $extra = '';
+        if ($event === 'recovery_used' && isset($context['codesLeft'])) {
+            $left = (int) $context['codesLeft'];
+            $extra = $left <= 2
+                ? 'Il ne vous reste que '.$left.' code'.($left > 1 ? 's' : '').' de secours : pensez à en créer de nouveaux depuis votre compte.'
+                : 'Il vous reste '.$left.' codes de secours.';
+        }
+
+        $when = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('d/m/Y à H:i');
+        $ip = $this->requests->getCurrentRequest()?->getClientIp();
+        $site = rtrim($this->frontendUrl, '/');
+        $forgot = $site.'/mot-de-passe-oublie';
+        $contact = $site.'/contact';
+
+        $name = $this->e($user->getName());
+        $html = $this->layout("Bonjour $name,", '<p>'.$this->e($sentence).'</p>'
+            .($extra === '' ? '' : '<p>'.$this->e($extra).'</p>')
+            .'<p style="font-size:14px;color:#6b5f50">Le '.$when.' (heure de Paris)'.($ip ? ', depuis l’adresse IP '.$this->e($ip) : '').'.</p>'
+            .'<p><strong>C’était bien vous ?</strong> Vous n’avez rien à faire.</p>'
+            .'<p><strong>Ce n’était pas vous ?</strong> Changez tout de suite votre mot de passe, puis prévenez-nous :</p>'
+            .'<p style="margin:24px 0"><a href="'.$this->e($forgot).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Changer mon mot de passe</a></p>'
+            .'<p style="font-size:13px;color:#6b5f50">Pour nous prévenir : <a href="'.$this->e($contact).'">'.$this->e($contact).'</a>. Ce message est envoyé automatiquement à chaque modification de la sécurité de votre compte.</p>');
+        $text = "Bonjour {$user->getName()},\n\n$sentence\n".($extra === '' ? '' : "$extra\n")
+            ."\nLe $when (heure de Paris)".($ip ? ", depuis l'adresse IP $ip" : '').".\n\n"
+            ."C'était bien vous ? Vous n'avez rien à faire.\n"
+            ."Ce n'était pas vous ? Changez tout de suite votre mot de passe : $forgot\npuis prévenez-nous : $contact\n";
+
+        return $this->send($user->getEmail(), $user->getName(), $subject, $text, $html);
     }
 
     public function sendVerification(User $user, string $token): bool

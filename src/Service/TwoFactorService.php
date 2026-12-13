@@ -22,6 +22,7 @@ final class TwoFactorService
         private readonly UserRepository $users,
         private readonly Totp $totp,
         private readonly SecretBox $box,
+        private readonly AppMailer $mailer,
         #[Autowire('%kernel.secret%')] private readonly string $secret,
     ) {
     }
@@ -71,6 +72,7 @@ final class TwoFactorService
         $plain = $this->newRecoveryCodes($user);
         $user->setTotpEnabledAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->setTotpLastStep($step);
         $this->em->flush();
+        $this->mailer->sendSecurityAlert($user, '2fa_enabled');
 
         return $plain;
     }
@@ -101,6 +103,7 @@ final class TwoFactorService
     {
         $user->setTotpSecret(null)->setTotpEnabledAt(null)->setTotpLastStep(null)->setRecoveryCodes([]);
         $this->em->flush();
+        $this->mailer->sendSecurityAlert($user, '2fa_disabled');
     }
 
     /** @return string[] nouveaux codes de secours (les anciens deviennent inutilisables) */
@@ -108,6 +111,7 @@ final class TwoFactorService
     {
         $plain = $this->newRecoveryCodes($user);
         $this->em->flush();
+        $this->mailer->sendSecurityAlert($user, 'recovery_regenerated');
 
         return $plain;
     }
@@ -174,6 +178,7 @@ final class TwoFactorService
                 unset($codes[$i]);
                 $user->setRecoveryCodes($codes);
                 $this->em->flush();
+                $this->mailer->sendSecurityAlert($user, 'recovery_used', ['codesLeft' => \count($codes)]);
 
                 return true;
             }

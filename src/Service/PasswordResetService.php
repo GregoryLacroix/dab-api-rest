@@ -57,6 +57,7 @@ final class PasswordResetService
         }
         $this->em->flush();
         $this->tokens->deleteForUser($user); // toutes les sessions ouvertes sont fermées
+        $this->mailer->sendSecurityAlert($user, 'password_reset');
 
         return VerificationResult::Ok;
     }

@@ -469,3 +469,13 @@ composer test:unit     # seulement les tests rapides, sans base de données
 - `tests/Integration` : avec Symfony et une base **SQLite jetable** (`var/test.db`, recréée avant chaque test) : réservation du stock des pièces uniques, création de commande (prix lus en base, tout ou rien quand une pièce manque, code promo à usage limité), **webhook Stripe** (signature, paiement traité une seule fois si Stripe renvoie l'événement, paiement expiré, remboursement total avec avoir, remboursement partiel, fausse signature).
 - Configuration : `.env.test` (aucune vraie clé, e-mails envoyés nulle part, Stripe désactivé sauf dans le test du webhook, qui signe lui-même de faux événements et ne contacte jamais Stripe).
 - À lancer avant chaque mise en production. Un test qui échoue signale un changement de comportement sur l'argent ou le stock : à comprendre avant d'envoyer le code.
+
+## Alertes de sécurité par e-mail
+
+Le titulaire d'un compte reçoit un e-mail (date, heure de Paris, adresse IP, lien « Changer mon mot de passe ») quand :
+- son mot de passe est modifié par « Mot de passe oublié » ;
+- la double authentification est activée ou désactivée ;
+- de nouveaux codes de secours sont créés, ou un code de secours sert à se connecter (avec le nombre de codes restants) ;
+- une connexion Google ou Facebook est rattachée à son compte existant.
+
+Une connexion normale ne déclenche pas d'alerte. Code : `AppMailer::sendSecurityAlert()` ; tests : `tests/Integration/SecurityAlertsTest.php`.
