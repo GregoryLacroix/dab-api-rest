@@ -202,6 +202,9 @@ final class AnalyticsService
         $map = [];
         foreach ($orders as $o) {
             foreach ($o->getItems() as $it) {
+                if (isset($it['workshopId'])) {
+                    continue; // places d'atelier : pas un produit de la boutique
+                }
                 $id = (int) ($it['productId'] ?? 0);
                 $qty = (int) ($it['qty'] ?? 0);
                 $map[$id] ??= ['name' => (string) ($it['name'] ?? '?'), 'qty' => 0, 'revenue' => 0.0];

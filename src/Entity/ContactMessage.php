@@ -14,6 +14,7 @@ class ContactMessage
         'produit' => 'Question sur un produit',
         'commande' => 'Suivi de commande',
         'sur-mesure' => 'Galet ou fresque sur mesure',
+        'atelier' => 'Atelier privé ou de groupe',
         'autre' => 'Autre demande',
     ];
 

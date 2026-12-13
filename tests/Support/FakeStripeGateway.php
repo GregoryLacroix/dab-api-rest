@@ -17,6 +17,16 @@ final class FakeStripeGateway extends StripeGateway
         parent::__construct('sk_test_fake', 'whsec_test', 'FR', '', 'http://localhost');
     }
 
+    /** @var list<string> pages de paiement « créées » (références de commande) */
+    public array $checkouts = [];
+
+    public function createCheckoutSession(Order $order, string $lang = 'fr'): array
+    {
+        $this->checkouts[] = $order->getReference();
+
+        return ['id' => 'cs_fake_'.$order->getId(), 'url' => 'https://checkout.stripe.test/'.$order->getReference()];
+    }
+
     public function refund(Order $order, ?int $amountCents = null, ?int $refundId = null): string
     {
         if ($this->fail) {

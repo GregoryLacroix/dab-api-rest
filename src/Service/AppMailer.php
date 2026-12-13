@@ -158,15 +158,55 @@ final class AppMailer
             .'<tr><td style="padding-top:10px"><strong>Total</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
             .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.($en ? 'Delivery address' : 'Adresse de livraison').'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
             .$this->giftMessageHtml($order, $lang)
-            .($paid ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is hand-painted: we will e-mail you as soon as your parcel ships.' : 'Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.').'</p>' : '')
+            .($order->getWorkshop() !== null ? $this->workshopNote($order, $lang)
+                : ($paid ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is hand-painted: we will e-mail you as soon as your parcel ships.' : 'Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.').'</p>' : ''))
             .($paid && $invoicePdf !== null && $en ? '<p style="font-size:13px;color:#6b5f50">Your invoice is attached (French invoice with English labels).</p>' : ''));
         $text = ($en ? "Thank you for your order, {$order->getCustomerName()}!\n" : "Merci pour votre commande, {$order->getCustomerName()} !\n")
             .($en ? ($paid ? "We have received your payment. Order $ref confirmed.\n" : "Order $ref\n") : ($paid ? "Nous avons bien reçu votre paiement. Commande $ref confirmée.\n" : "Commande $ref\n"))
             ."\n$textLines\nTotal".($en ? ': ' : ' : ')."$total\n"
             .($address === [] ? '' : "\n".($en ? 'Delivery address:' : 'Adresse de livraison :')."\n".implode("\n", $address)."\n")
-            .$this->giftMessageText($order, $lang);
+            .$this->giftMessageText($order, $lang)
+            .($order->getWorkshop() !== null ? "\n".strip_tags(str_replace(['<br>', '</p>'], ["\n", "\n"], $this->workshopNote($order, $lang))) : '');
+        $subject = $order->getWorkshop() !== null
+            ? ($en ? 'Your workshop booking ' : 'Votre réservation d’atelier ').$ref
+            : ($en ? 'Your order ' : 'Votre commande ').$ref;
 
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Your order ' : 'Votre commande ').$ref, $text, $html, null, $invoicePdf);
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html, null, $invoicePdf);
+    }
+
+    /** Réservation d'atelier : rendez-vous, lieu et conditions d'annulation */
+    private function workshopNote(Order $order, string $lang): string
+    {
+        $w = $order->getWorkshop();
+        $en = $lang === 'en';
+        $until = $w->getCancellableUntil();
+        $untilLabel = $en ? $until->format('j F Y \a\t H:i') : $until->format('d/m/Y à H:i');
+        $account = $this->siteUrl($lang, '/mon-compte', '/en/account');
+
+        return '<p style="margin-top:20px"><strong>'.($en ? 'See you on ' : 'Rendez-vous le ').$this->e($w->whenLabel($lang)).'</strong><br>'
+            .$this->e($w->getPlaceName()).'<br>'.$this->e($w->getAddress()).'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">'.($en
+                ? 'All materials are provided. You can cancel and get a full refund until '.$this->e($untilLabel).' (Paris time) from your account (signed in with this e-mail address): <a href="'.$this->e($account).'">'.$this->e($account).'</a>. After that, please contact us.'
+                : 'Tout le matériel est fourni. Vous pouvez annuler et être remboursé(e) jusqu’au '.$this->e($untilLabel).' depuis votre compte (avec cette adresse e-mail) : <a href="'.$this->e($account).'">'.$this->e($account).'</a>. Passé ce délai, écrivez-nous.').'</p>';
+    }
+
+    /** Liste d'attente : des places se sont libérées sur la session (premier qui réserve, premier servi) */
+    public function sendWaitlistSeatFree(\App\Entity\WorkshopWaitlist $entry, int $seatsLeft): bool
+    {
+        $w = $entry->getWorkshop();
+        $lang = $entry->getLang();
+        $en = $lang === 'en';
+        $url = $this->siteUrl($lang, '/ateliers/'.$w->getId(), '/en/workshops/'.$w->getId());
+        $html = $this->layout($en ? 'A seat is available!' : 'Une place s’est libérée !',
+            '<p>'.($en ? 'Hello '.$this->e($entry->getName()).', good news: ' : 'Bonjour '.$this->e($entry->getName()).', bonne nouvelle : ')
+            .($en ? $seatsLeft.' seat(s) are now available for the workshop <strong>' : $seatsLeft.' place(s) viennent de se libérer pour l’atelier <strong>')
+            .$this->e($w->getTitle()).'</strong> '.($en ? 'on ' : 'du ').$this->e($w->whenLabel($lang)).'.</p>'
+            .'<p>'.($en ? 'Seats are not held: the first to book gets them.' : 'Les places ne sont pas bloquées : les premiers à réserver les obtiennent.').'</p>'
+            .$this->button($url, $en ? 'Book now' : 'Réserver maintenant'));
+        $text = ($en ? "Hello {$entry->getName()},\n\n$seatsLeft seat(s) are now available for the workshop “{$w->getTitle()}” on {$w->whenLabel('en')}. The first to book gets them:\n"
+            : "Bonjour {$entry->getName()},\n\n$seatsLeft place(s) viennent de se libérer pour l’atelier « {$w->getTitle()} » du {$w->whenLabel('fr')}. Les premiers à réserver les obtiennent :\n").$url."\n";
+
+        return $this->send($entry->getEmail(), $entry->getName(), $en ? 'A seat is available: '.$w->getTitle() : 'Une place s’est libérée : '.$w->getTitle(), $text, $html, direct: true);
     }
 
     /** Petit message à glisser dans le colis cadeau (affiché seulement s'il y en a un) */
@@ -432,9 +472,18 @@ final class AppMailer
         $lang = $order->getLocale();
         $ref = $order->getReference();
         $amount = $this->eur($order->getFinalRefundCents() / 100, $lang); // après des remboursements partiels : le solde
+        $w = $order->getWorkshop();
+        if ($w !== null) {
+            $why = $w->getCancelledAt() !== null
+                ? ($lang === 'en' ? 'We are sorry: we had to cancel the workshop “'.$w->getTitle().'” on '.$w->whenLabel('en').'. Your booking is fully refunded.'
+                    : 'Nous sommes désolés : nous avons dû annuler l’atelier « '.$w->getTitle().' » du '.$w->whenLabel('fr').'. Votre réservation est entièrement remboursée.')
+                : ($lang === 'en' ? 'Your booking for the workshop “'.$w->getTitle().'” on '.$w->whenLabel('en').' is cancelled.'
+                    : 'Votre réservation pour l’atelier « '.$w->getTitle().' » du '.$w->whenLabel('fr').' est annulée.');
+        }
         if ($lang === 'en') {
-            $html = $this->layout('Your order has been refunded',
-                '<p>Hello '.$this->e($order->getCustomerName()).', we have refunded your order <strong>'.$ref.'</strong>: <strong>'.$amount.'</strong>.</p>'
+            $html = $this->layout($w !== null ? 'Your booking has been refunded' : 'Your order has been refunded',
+                ($w !== null ? '<p>'.$this->e($why).'</p>' : '')
+                .'<p>Hello '.$this->e($order->getCustomerName()).', we have refunded your order <strong>'.$ref.'</strong>: <strong>'.$amount.'</strong>.</p>'
                 .'<p>The amount will be credited back to your original payment method within 5 to 10 working days, depending on your bank.</p>'
                 .($creditNotePdf !== null ? '<p>The corresponding credit note is attached (French document with English labels).</p>' : '')
                 .'<p style="font-size:13px;color:#6b5f50">A question? Simply reply to this e-mail.</p>');
@@ -442,8 +491,9 @@ final class AppMailer
 
             return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Refund of your order '.$ref, $text, $html, null, $creditNotePdf);
         }
-        $html = $this->layout('Votre commande a été remboursée',
-            '<p>Bonjour '.$this->e($order->getCustomerName()).', nous avons remboursé votre commande <strong>'.$ref.'</strong> : <strong>'.$amount.'</strong>.</p>'
+        $html = $this->layout($w !== null ? 'Votre réservation a été remboursée' : 'Votre commande a été remboursée',
+            ($w !== null ? '<p>'.$this->e($why).'</p>' : '')
+            .'<p>Bonjour '.$this->e($order->getCustomerName()).', nous avons remboursé votre commande <strong>'.$ref.'</strong> : <strong>'.$amount.'</strong>.</p>'
             .'<p>Le montant revient sur votre moyen de paiement d’origine sous 5 à 10 jours ouvrés, selon votre banque.</p>'
             .($creditNotePdf !== null ? '<p>Vous trouverez l’avoir correspondant en pièce jointe.</p>' : '')
             .'<p style="font-size:13px;color:#6b5f50">Une question ? Répondez simplement à cet e-mail.</p>');

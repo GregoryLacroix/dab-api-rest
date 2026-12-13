@@ -115,11 +115,12 @@ class StripeGateway
                 'fixed_amount' => ['amount' => $order->getShippingCents(), 'currency' => 'eur'],
                 'display_name' => $lang === 'en' ? ($free ? 'Free shipping' : 'Shipping') : ($free ? 'Livraison offerte' : 'Livraison'),
             ]]];
-        } elseif ($countries !== []) {
+        } elseif ($countries !== [] && !$order->isWorkshop()) {
+            // (réservation d'atelier : rien à expédier, pas d'adresse de livraison)
             // Produits physiques : Stripe demande l'adresse de livraison (renvoyée ensuite dans le webhook)
             $params['shipping_address_collection'] = ['allowed_countries' => $countries];
         }
-        if ($order->getShippingCountry() === null && trim($this->shippingRateId) !== '') {
+        if ($order->getShippingCountry() === null && trim($this->shippingRateId) !== '' && !$order->isWorkshop()) {
             $params['shipping_options'] = [['shipping_rate' => trim($this->shippingRateId)]];
         }
         if ($order->getDiscountCents() > 0) {

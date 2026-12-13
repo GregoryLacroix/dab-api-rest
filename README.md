@@ -512,3 +512,15 @@ Chaque remboursement partiel a **son propre avoir** (série AV, comme les autres
 Les montants sont recalculés par l'API à partir de la commande (jamais du navigateur), et on ne peut pas rembourser plus que ce qui reste. Le remboursement est enregistré juste avant l'appel à Stripe, pour que le webhook qui arrive aussitôt ne le compte pas deux fois ; si Stripe refuse, il est effacé.
 
 Base : nouvelle colonne `shop_order.refunds` (JSON) → migration à générer avec `php bin/console doctrine:migrations:diff`. Tests : `tests/Integration/PartialRefundTest.php` (Stripe simulé par `tests/Support/FakeStripeGateway.php`) et `PaymentWebhookTest`.
+
+## Ateliers de peinture
+
+- **Site** : `/ateliers` (anglais `/en/workshops`) liste les sessions à venir ; `/ateliers/{id}` montre une session avec le formulaire de réservation (adultes, enfants si un tarif enfant existe, nom, e-mail, téléphone facultatif) puis la page de paiement Stripe. Session complète : formulaire de **liste d'attente**. Lien « atelier privé ou de groupe » vers le contact (sujet présélectionné).
+- **Une réservation est une commande** (`Order` avec `workshop`) : paiement, facture, avoir, remboursement (total ou partiel), export comptable et page Commandes fonctionnent comme pour la boutique. Les lignes portent `workshopId` (pas de produit) et Stripe ne demande pas d'adresse de livraison.
+- **Places** : prises dès la réservation par une requête atomique (comme le stock des pièces uniques), rendues si le paiement n'aboutit pas, en cas d'annulation ou de remboursement. Des places libérées préviennent par e-mail la liste d'attente (premier qui réserve, premier servi).
+- **Annulation par le client** : depuis « Mon compte », jusqu'à 48 h avant le début (`Workshop::CANCEL_HOURS`), remboursement total automatique. Après, il vous écrit et vous remboursez depuis Commandes.
+- **Back-office** `/admin/ateliers` : créer, modifier, dupliquer une session (date et heure de Paris, lieu propre à chaque session, places, prix adulte et enfant), voir les participants et la liste d'attente, **annuler une session** (tous les participants sont remboursés, chacun reçoit un e-mail et son avoir).
+- Les dates de session sont enregistrées en **heure de Paris** (colonne `workshop.starts_at`).
+- Pensez à ajouter les conditions d'annulation des ateliers dans vos CGV (back-office, Contenu du site).
+
+Base : migration `Version20261214090000` (tables `workshop`, `workshop_waitlist`, colonnes `shop_order.workshop_id` et `shop_order.phone`). Tests : `tests/Integration/WorkshopTest.php`.

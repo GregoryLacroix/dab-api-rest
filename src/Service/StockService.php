@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\Order;
 use App\Entity\Product;
 use App\Repository\OrderRepository;
+use App\Repository\WorkshopRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -16,6 +17,8 @@ final class StockService
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly OrderRepository $orders,
+        private readonly WorkshopRepository $workshops,
+        private readonly WorkshopWaitlistNotifier $waitlist,
     ) {
     }
 
@@ -53,7 +56,16 @@ final class StockService
         }
         $already = $order->getRestockedQtyByIndex();
         foreach ($order->getItems() as $index => $item) {
-            $this->add((int) $item['productId'], (int) $item['qty'] - ($already[$index] ?? 0));
+            $this->add($item, (int) $item['qty'] - ($already[$index] ?? 0));
+        }
+        $this->afterSeatsFreed($order);
+    }
+
+    /** Places d'atelier rendues : les personnes en liste d'attente sont prévenues */
+    private function afterSeatsFreed(Order $order): void
+    {
+        if ($order->getWorkshop() !== null) {
+            $this->waitlist->notify($order->getWorkshop());
         }
     }
 
@@ -67,16 +79,24 @@ final class StockService
         $items = $order->getItems();
         foreach ($qtyByIndex as $index => $qty) {
             if (isset($items[$index])) {
-                $this->add((int) $items[$index]['productId'], $qty);
+                $this->add($items[$index], $qty);
             }
         }
+        $this->afterSeatsFreed($order);
     }
 
-    private function add(int $productId, int $qty): void
+    /** Ligne de commande : pièce de la boutique (stock du produit) ou place d'atelier (places de la session) */
+    private function add(array $item, int $qty): void
     {
         if ($qty <= 0) {
             return;
         }
+        if (isset($item['workshopId'])) {
+            $this->workshops->releaseSeats((int) $item['workshopId'], $qty);
+
+            return;
+        }
+        $productId = (int) ($item['productId'] ?? 0);
         $this->em->createQueryBuilder()->update(Product::class, 'p')
             ->set('p.stock', 'p.stock + :qty')
             ->where('p.id = :id')

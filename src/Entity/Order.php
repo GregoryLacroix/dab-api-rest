@@ -61,6 +61,15 @@ class Order
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?User $user = null;
 
+    // Téléphone facultatif (réservation d'atelier : pour prévenir en cas d'imprévu)
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $phone = null;
+
+    // Réservation d'atelier : la session réservée (les lignes portent workshopId au lieu de productId, et il n'y a pas de livraison)
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Workshop $workshop = null;
+
     // --- Paiement Stripe (Checkout). Tous nuls pour une commande enregistrée sans paiement en ligne.
     #[ORM\Column(length: 255, nullable: true, unique: true)]
     private ?string $stripeSessionId = null;
@@ -217,6 +226,18 @@ class Order
     public function setBundle(int $cents, int $percent): static { $this->bundleCents = $cents; $this->bundlePercent = $percent; return $this; }
     /** Total des remises (lot + code promo + carte cadeau), en centimes */
     public function getDiscountCents(): int { return $this->bundleCents + $this->promoCents + $this->giftCents; }
+    public function getPhone(): ?string { return $this->phone; }
+    public function setPhone(?string $p): static { $this->phone = $p; return $this; }
+    public function getWorkshop(): ?Workshop { return $this->workshop; }
+    public function setWorkshop(?Workshop $w): static { $this->workshop = $w; return $this; }
+    /** Réservation d'atelier (pas d'envoi de colis) */
+    public function isWorkshop(): bool { return $this->workshop !== null || ($this->items !== [] && isset($this->items[0]['workshopId'])); }
+    /** Le client peut encore annuler lui-même (remboursement) : payée, pas remboursée, plus de 48 h avant le début */
+    public function isCancellableByCustomer(?\DateTimeImmutable $now = null): bool
+    {
+        return $this->workshop !== null && $this->paidAt !== null && $this->refundedAt === null && $this->getRefunds() === []
+            && \in_array($this->status, [OrderStatus::Paid], true) && ($now ?? new \DateTimeImmutable()) < $this->workshop->getCancellableUntil();
+    }
     public function getUser(): ?User { return $this->user; }
     public function setUser(?User $user): static { $this->user = $user; return $this; }
     public function getStripeSessionId(): ?string { return $this->stripeSessionId; }
@@ -393,6 +414,15 @@ class Order
             'shipping' => $this->shippingAddress,
             'invoice' => ['available' => $this->isInvoiceable(), 'number' => $this->invoiceNumber],
             'creditNote' => ['available' => $this->isCreditNoteable(), 'number' => $this->creditNoteNumber],
+            'workshop' => $this->workshop === null ? null : [
+                'id' => $this->workshop->getId(),
+                'title' => $this->workshop->getTitle(),
+                'startsAt' => $this->workshop->getStartsAt()->format(\DATE_ATOM),
+                'place' => ['name' => $this->workshop->getPlaceName(), 'address' => $this->workshop->getAddress()],
+                'cancellableUntil' => $this->workshop->getCancellableUntil()->format(\DATE_ATOM),
+                'cancellable' => $this->isCancellableByCustomer(),
+                'sessionCancelled' => $this->workshop->getCancelledAt() !== null,
+            ],
             'tracking' => ($this->trackingNumber === null && $this->shippedAt === null) ? null : [
                 'carrier' => $this->carrier,
                 'number' => $this->trackingNumber,
