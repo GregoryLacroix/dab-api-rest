@@ -489,3 +489,14 @@ Page `/admin/clients` (API : `GET /api/admin/customers`, `/summary`, `/{id}`, r�
 - fiche (clic sur le nom) : toutes ses commandes, avec un lien vers chacune dans la page Commandes.
 
 Tests : `tests/Integration/CustomerControllerTest.php`.
+
+## E-mails et factures en anglais
+
+Les clients de la version anglaise du site (`/en/…`) reçoivent leurs e-mails en anglais ; les e-mails destinés à l'atelier restent en français.
+- **Langue retenue** : celle de la commande (`Order::locale`), de la demande de devis ou de la carte cadeau ; pour les e-mails envoyés pendant une action (inscription, contact, alertes de sécurité, mot de passe oublié), celle de la page (en-tête `Accept-Language` envoyé par le React). Les tâches planifiées utilisent la langue enregistrée avec la commande.
+- **Traduits** : confirmation de commande, expédition, remboursement, inscription, mot de passe oublié, alertes de sécurité, accusé de réception du contact, devis (accusé, devis chiffré, acompte reçu). Déjà bilingues auparavant : relance de panier, demande d'avis, newsletter, retour en stock, carte cadeau.
+- **Noms des produits** : le nom anglais (fiche produit, champ anglais) est enregistré avec chaque ligne de commande (`nameEn`) et utilisé dans les e-mails et la facture ; à défaut, le nom français.
+- **Factures et avoirs** : ils restent des documents français (le texte français fait foi), avec chaque intitulé suivi de sa traduction (« Facture / Invoice ») et les mentions traduites en italique ; fichier `invoice-FA-….pdf`.
+- Montants : « 25,00 € » en français, « €25.00 » en anglais (e-mails).
+
+Tests : `tests/Integration/EnglishEmailsTest.php`.

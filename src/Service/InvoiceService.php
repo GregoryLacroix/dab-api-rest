@@ -86,11 +86,14 @@ final class InvoiceService
             : ($order->getPaidAt() ?? $order->getCreatedAt());
         $sign = $credit ? -1 : 1;
         $paris = new \DateTimeZone('Europe/Paris');
+        // Client anglophone : le document reste une facture française, avec chaque intitulé suivi de sa traduction (« Facture / Invoice »)
+        $en = $order->getLocale() === 'en';
+        $L = static fn (string $fr, string $english): string => $en ? $fr.' / '.$english : $fr;
 
         $pdf = new \FPDF('P', 'mm', 'A4');
         $pdf->SetMargins(18, 18, 18);
         $pdf->SetAutoPageBreak(true, 22);
-        $pdf->SetTitle($this->t(($credit ? 'Avoir ' : 'Facture ').$number));
+        $pdf->SetTitle($this->t(($credit ? $L('Avoir', 'Credit note') : $L('Facture', 'Invoice')).' '.$number));
         $pdf->SetAuthor($this->t((string) (($legal['company'] ?? '') ?: 'Les galets d’Ambre')));
         $pdf->AddPage();
 
@@ -98,8 +101,8 @@ final class InvoiceService
         $pdf->SetFont('Helvetica', 'B', 16);
         $pdf->SetXY(18, 18);
         $pdf->Cell(110, 8, $this->t('Les galets d’Ambre'), 0, 0);
-        $pdf->SetFont('Helvetica', 'B', 20);
-        $pdf->Cell(0, 8, $credit ? 'AVOIR' : 'FACTURE', 0, 1, 'R');
+        $pdf->SetFont('Helvetica', 'B', $en ? 14 : 20); // titre bilingue plus long
+        $pdf->Cell(0, 8, $this->t($credit ? $L('AVOIR', 'CREDIT NOTE') : $L('FACTURE', 'INVOICE')), 0, 1, 'R');
 
         $pdf->SetFont('Helvetica', '', 9);
         $seller = array_values(array_filter([
@@ -121,16 +124,16 @@ final class InvoiceService
         $pdf->SetX(120);
         $pdf->Cell(0, 4.6, $this->t('Date : '.$when->setTimezone($paris)->format('d/m/Y')), 0, 1, 'R');
         $pdf->SetX(120);
-        $pdf->Cell(0, 4.6, $this->t('Commande : '.$order->getReference()), 0, 1, 'R');
+        $pdf->Cell(0, 4.6, $this->t($L('Commande', 'Order').' : '.$order->getReference()), 0, 1, 'R');
         if ($credit) {
             $pdf->SetX(120);
-            $pdf->Cell(0, 4.6, $this->t('Annule la facture '.$invoiceNumber), 0, 1, 'R');
+            $pdf->Cell(0, 4.6, $this->t(($en ? 'Annule / Cancels ' : 'Annule la facture ').$invoiceNumber), 0, 1, 'R');
         }
 
         // --- Client
         $pdf->SetY(max($sellerEnd, $pdf->GetY()) + 8);
         $pdf->SetFont('Helvetica', 'B', 9);
-        $pdf->Cell(0, 5, $this->t('Facturé à'), 0, 1);
+        $pdf->Cell(0, 5, $this->t($L('Facturé à', 'Billed to')), 0, 1);
         $pdf->SetFont('Helvetica', '', 10);
         $customer = [$order->getCustomerName(), $order->getCustomerEmail()];
         $ship = $this->addressLines($order->getShippingAddress());
@@ -138,7 +141,7 @@ final class InvoiceService
         if ($ship !== []) {
             $pdf->Ln(1);
             $pdf->SetFont('Helvetica', 'B', 9);
-            $pdf->Cell(0, 5, $this->t('Livraison'), 0, 1);
+            $pdf->Cell(0, 5, $this->t($L('Livraison', 'Delivery')), 0, 1);
             $pdf->SetFont('Helvetica', '', 10);
             $pdf->MultiCell(90, 5, $this->t(implode("\n", $ship)), 0, 'L');
         }
@@ -146,13 +149,13 @@ final class InvoiceService
         // --- Lignes
         $pdf->Ln(8);
         $x = 18;
-        $w = ['name' => 92, 'qty' => 18, 'unit' => 32, 'total' => 32];
-        $pdf->SetFont('Helvetica', 'B', 9);
+        $w = $en ? ['name' => 82, 'qty' => 20, 'unit' => 36, 'total' => 36] : ['name' => 92, 'qty' => 18, 'unit' => 32, 'total' => 32];
+        $pdf->SetFont('Helvetica', 'B', $en ? 8 : 9);
         $pdf->SetFillColor(238, 232, 220);
-        $pdf->Cell($w['name'], 7, $this->t('Désignation'), 0, 0, 'L', true);
-        $pdf->Cell($w['qty'], 7, $this->t('Qté'), 0, 0, 'R', true);
-        $pdf->Cell($w['unit'], 7, $this->t('Prix unitaire TTC'), 0, 0, 'R', true);
-        $pdf->Cell($w['total'], 7, $this->t('Total TTC'), 0, 1, 'R', true);
+        $pdf->Cell($w['name'], 7, $this->t($L('Désignation', 'Description')), 0, 0, 'L', true);
+        $pdf->Cell($w['qty'], 7, $this->t($L('Qté', 'Qty')), 0, 0, 'R', true);
+        $pdf->Cell($w['unit'], 7, $this->t($en ? 'P.U. TTC / Unit price' : 'Prix unitaire TTC'), 0, 0, 'R', true);
+        $pdf->Cell($w['total'], 7, $this->t($en ? 'Total TTC / incl. VAT' : 'Total TTC'), 0, 1, 'R', true);
 
         $pdf->SetFont('Helvetica', '', 10);
         $itemsCents = 0;
@@ -161,7 +164,7 @@ final class InvoiceService
             $unitCents = (int) round(((float) $item['price']) * 100);
             $lineCents = $unitCents * $qty;
             $itemsCents += $lineCents;
-            $label = (string) $item['name'];
+            $label = AppMailer::itemName($item, $en ? 'en' : 'fr');
             $summary = trim((string) ($item['custom']['summary'] ?? ''));
             if ($summary !== '') {
                 $label .= ' ('.$summary.')';
@@ -170,23 +173,23 @@ final class InvoiceService
         }
         // Emballage cadeau (option payante)
         if ($order->hasGiftWrap() && $order->getGiftWrapCents() > 0) {
-            $this->row($pdf, $x, $w, 'Emballage cadeau', '1', $this->eur($sign * $order->getGiftWrapCents()), $this->eur($sign * $order->getGiftWrapCents()));
+            $this->row($pdf, $x, $w, $L('Emballage cadeau', 'Gift wrapping'), '1', $this->eur($sign * $order->getGiftWrapCents()), $this->eur($sign * $order->getGiftWrapCents()));
         }
         // Remises (lot, code promo, carte cadeau) : lignes négatives
         if ($order->getBundleCents() > 0) {
-            $this->row($pdf, $x, $w, 'Remise lot -'.$order->getBundlePercent().' %', '1', $this->eur(-$sign * $order->getBundleCents()), $this->eur(-$sign * $order->getBundleCents()));
+            $this->row($pdf, $x, $w, $L('Remise lot', 'Bundle discount').' -'.$order->getBundlePercent().' %', '1', $this->eur(-$sign * $order->getBundleCents()), $this->eur(-$sign * $order->getBundleCents()));
         }
         if ($order->getPromoCents() > 0) {
-            $label = 'Code promo '.$order->getPromoCode();
+            $label = $L('Code promo', 'Promo code').' '.$order->getPromoCode();
             $this->row($pdf, $x, $w, $label, '1', $this->eur(-$sign * $order->getPromoCents()), $this->eur(-$sign * $order->getPromoCents()));
         }
         if ($order->getGiftCents() > 0) {
-            $this->row($pdf, $x, $w, 'Carte cadeau', '1', $this->eur(-$sign * $order->getGiftCents()), $this->eur(-$sign * $order->getGiftCents()));
+            $this->row($pdf, $x, $w, $L('Carte cadeau', 'Gift card'), '1', $this->eur(-$sign * $order->getGiftCents()), $this->eur(-$sign * $order->getGiftCents()));
         }
         // Frais de port éventuels : différence entre le total encaissé et le total des articles (remises déduites)
         $shippingCents = $order->getTotalCents() - ($itemsCents - $order->getDiscountCents()) - $order->getGiftWrapCents();
         if ($shippingCents > 0) {
-            $this->row($pdf, $x, $w, 'Livraison', '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
+            $this->row($pdf, $x, $w, $L('Livraison', 'Delivery'), '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
         }
 
         // --- Total
@@ -195,7 +198,7 @@ final class InvoiceService
         $pdf->Line($x, $pdf->GetY(), $x + array_sum($w), $pdf->GetY());
         $pdf->Ln(2);
         $pdf->SetFont('Helvetica', 'B', 12);
-        $pdf->Cell($w['name'] + $w['qty'] + $w['unit'], 8, $this->t($credit ? 'Total TTC remboursé (euros)' : 'Total TTC (euros)'), 0, 0, 'R');
+        $pdf->Cell($w['name'] + $w['qty'] + $w['unit'], 8, $this->t($credit ? $L('Total TTC remboursé (euros)', 'Total refunded incl. VAT') : $L('Total TTC (euros)', 'Total incl. VAT')), 0, 0, 'R');
         $pdf->Cell($w['total'], 8, $this->t($this->eur($sign * $order->getTotalCents())), 0, 1, 'R');
 
         // --- Mentions
@@ -215,26 +218,44 @@ final class InvoiceService
                 : 'Facture acquittée.';
         }
         $pdf->MultiCell(0, 4.6, $this->t($paidLine), 0, 'L');
+        if ($en) {
+            // Traduction des mentions (le texte français fait foi)
+            $paidDate = ($order->getPaidAt() ?? $order->getCreatedAt())->setTimezone($paris)->format('d/m/Y');
+            $english = $credit
+                ? 'Credit note issued following the full refund of invoice '.$invoiceNumber.' dated '.$paidDate.'.'
+                    .($order->getRefundedAt() !== null ? ' Refunded on '.$order->getRefundedAt()->setTimezone($paris)->format('d/m/Y').' to the original payment method.' : '')
+                : ($order->getPaidAt() !== null ? 'Invoice paid on '.$paidDate.' by secure online payment.' : 'Invoice paid.');
+            if (str_contains($vat, '293 B')) {
+                $english = 'VAT not applicable (article 293 B of the French tax code). '.$english;
+            }
+            $pdf->SetFont('Helvetica', 'I', 9);
+            $pdf->MultiCell(0, 4.6, $this->t($english), 0, 'L');
+            $pdf->SetFont('Helvetica', '', 9);
+        }
 
-        $pdf->SetY(-28);
+        // Pied de page : jamais de saut de page pour lui (2 lignes de plus pour la traduction anglaise)
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetY($en ? -32 : -28);
         $pdf->SetFont('Helvetica', '', 8);
         $pdf->SetTextColor(110, 100, 85);
         $pdf->MultiCell(0, 4, $this->t(
             'Les galets d’Ambre – '.$this->field($legal, 'company').' – SIRET '.$this->field($legal, 'siret')."\n".
             ($credit ? 'Cet avoir annule la facture '.$invoiceNumber.' pour le montant indiqué.' : 'Conservez cette facture : elle fait office de justificatif d’achat (garanties légales de conformité).')
+            .($en ? "\n".($credit ? 'This credit note cancels invoice '.$invoiceNumber.' for the amount shown.' : 'Keep this invoice: it is your proof of purchase (legal guarantee of conformity).') : '')
         ), 0, 'C');
+        $pdf->SetAutoPageBreak(true, 22);
 
         return $pdf->Output('S');
     }
 
     public function fileName(Order $order): string
     {
-        return 'facture-'.($order->getInvoiceNumber() ?? $order->getReference()).'.pdf';
+        return ($order->getLocale() === 'en' ? 'invoice-' : 'facture-').($order->getInvoiceNumber() ?? $order->getReference()).'.pdf';
     }
 
     public function creditNoteFileName(Order $order): string
     {
-        return 'avoir-'.($order->getCreditNoteNumber() ?? $order->getReference()).'.pdf';
+        return ($order->getLocale() === 'en' ? 'credit-note-' : 'avoir-').($order->getCreditNoteNumber() ?? $order->getReference()).'.pdf';
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

@@ -37,71 +37,101 @@ final class AppMailer
         private readonly RequestStack $requests,
     ) {
     }
-
-    /** Alertes de sécurité envoyées au titulaire du compte : [objet, phrase principale]. */
+    /** Alertes de sécurité envoyées au titulaire du compte : [objet, phrase principale], en français et en anglais. */
     private const SECURITY_EVENTS = [
-        'password_reset' => ['Votre mot de passe a été modifié',
-            'Le mot de passe de votre compte vient d’être changé (lien « Mot de passe oublié »). Par sécurité, toutes les sessions ouvertes sur votre compte ont été fermées.'],
-        '2fa_enabled' => ['Double authentification activée',
-            'La double authentification est maintenant active sur votre compte : à chaque connexion, un code de votre application vous sera demandé. Gardez vos codes de secours en lieu sûr.'],
-        '2fa_disabled' => ['Double authentification désactivée',
-            'La double authentification vient d’être désactivée sur votre compte. Il n’est plus protégé que par votre mot de passe.'],
-        'recovery_regenerated' => ['Nouveaux codes de secours',
-            'De nouveaux codes de secours ont été créés pour votre compte. Les anciens ne fonctionnent plus.'],
-        'recovery_used' => ['Un code de secours a été utilisé',
-            'Un code de secours vient de servir à vous connecter à votre compte.'],
-        'oauth_linked' => ['Nouvelle façon de vous connecter',
-            'Votre compte peut désormais être ouvert avec %s.'],
+        'fr' => [
+            'password_reset' => ['Votre mot de passe a été modifié',
+                'Le mot de passe de votre compte vient d’être changé (lien « Mot de passe oublié »). Par sécurité, toutes les sessions ouvertes sur votre compte ont été fermées.'],
+            '2fa_enabled' => ['Double authentification activée',
+                'La double authentification est maintenant active sur votre compte : à chaque connexion, un code de votre application vous sera demandé. Gardez vos codes de secours en lieu sûr.'],
+            '2fa_disabled' => ['Double authentification désactivée',
+                'La double authentification vient d’être désactivée sur votre compte. Il n’est plus protégé que par votre mot de passe.'],
+            'recovery_regenerated' => ['Nouveaux codes de secours',
+                'De nouveaux codes de secours ont été créés pour votre compte. Les anciens ne fonctionnent plus.'],
+            'recovery_used' => ['Un code de secours a été utilisé',
+                'Un code de secours vient de servir à vous connecter à votre compte.'],
+            'oauth_linked' => ['Nouvelle façon de vous connecter',
+                'Votre compte peut désormais être ouvert avec %s.'],
+        ],
+        'en' => [
+            'password_reset' => ['Your password has been changed',
+                'The password of your account has just been changed (“Forgot password” link). For your security, every open session on your account has been signed out.'],
+            '2fa_enabled' => ['Two-factor authentication turned on',
+                'Two-factor authentication is now active on your account: each time you sign in, a code from your app will be requested. Keep your recovery codes somewhere safe.'],
+            '2fa_disabled' => ['Two-factor authentication turned off',
+                'Two-factor authentication has just been turned off on your account. It is now protected by your password only.'],
+            'recovery_regenerated' => ['New recovery codes',
+                'New recovery codes have been created for your account. The old ones no longer work.'],
+            'recovery_used' => ['A recovery code was used',
+                'A recovery code has just been used to sign in to your account.'],
+            'oauth_linked' => ['New way to sign in',
+                'Your account can now be opened with %s.'],
+        ],
     ];
 
     /**
      * Alerte de sécurité : prévient le titulaire qu'une action sensible vient d'avoir lieu sur son compte (date, heure, adresse IP),
-     * avec la marche à suivre si ce n'était pas lui.
+     * avec la marche à suivre si ce n'était pas lui. Langue : celle du site au moment de l'action.
      *
      * @param array{provider?: string, codesLeft?: int} $context
      */
     public function sendSecurityAlert(User $user, string $event, array $context = []): bool
     {
-        [$subject, $sentence] = self::SECURITY_EVENTS[$event] ?? throw new \InvalidArgumentException('Alerte inconnue : '.$event);
+        $lang = $this->requestLang();
+        $en = $lang === 'en';
+        [$subject, $sentence] = self::SECURITY_EVENTS[$lang][$event] ?? throw new \InvalidArgumentException('Alerte inconnue : '.$event);
         if ($event === 'oauth_linked') {
-            $sentence = \sprintf($sentence, ucfirst($context['provider'] ?? 'un service externe'));
+            $sentence = \sprintf($sentence, ucfirst($context['provider'] ?? ($en ? 'an external service' : 'un service externe')));
         }
         $extra = '';
         if ($event === 'recovery_used' && isset($context['codesLeft'])) {
             $left = (int) $context['codesLeft'];
-            $extra = $left <= 2
-                ? 'Il ne vous reste que '.$left.' code'.($left > 1 ? 's' : '').' de secours : pensez à en créer de nouveaux depuis votre compte.'
-                : 'Il vous reste '.$left.' codes de secours.';
+            $plural = $left > 1 ? 's' : '';
+            $extra = $en
+                ? ($left <= 2 ? "Only $left recovery code$plural left: remember to create new ones from your account." : "You have $left recovery codes left.")
+                : ($left <= 2 ? "Il ne vous reste que $left code$plural de secours : pensez à en créer de nouveaux depuis votre compte." : "Il vous reste $left codes de secours.");
         }
 
-        $when = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('d/m/Y à H:i');
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris'));
+        $when = $en ? $now->format('j F Y \a\t H:i').' (Paris time)' : $now->format('d/m/Y à H:i').' (heure de Paris)';
         $ip = $this->requests->getCurrentRequest()?->getClientIp();
-        $site = rtrim($this->frontendUrl, '/');
-        $forgot = $site.'/mot-de-passe-oublie';
-        $contact = $site.'/contact';
+        $forgot = $this->siteUrl($lang, '/mot-de-passe-oublie', '/en/forgot-password');
+        $contact = $this->siteUrl($lang, '/contact', '/en/contact');
 
         $name = $this->e($user->getName());
-        $html = $this->layout("Bonjour $name,", '<p>'.$this->e($sentence).'</p>'
+        $whenLine = $en ? 'On '.$when.($ip ? ', from IP address '.$ip : '').'.' : 'Le '.$when.($ip ? ', depuis l’adresse IP '.$ip : '').'.';
+        $html = $this->layout(($en ? 'Hello ' : 'Bonjour ').$name.',', '<p>'.$this->e($sentence).'</p>'
             .($extra === '' ? '' : '<p>'.$this->e($extra).'</p>')
-            .'<p style="font-size:14px;color:#6b5f50">Le '.$when.' (heure de Paris)'.($ip ? ', depuis l’adresse IP '.$this->e($ip) : '').'.</p>'
-            .'<p><strong>C’était bien vous ?</strong> Vous n’avez rien à faire.</p>'
-            .'<p><strong>Ce n’était pas vous ?</strong> Changez tout de suite votre mot de passe, puis prévenez-nous :</p>'
-            .'<p style="margin:24px 0"><a href="'.$this->e($forgot).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Changer mon mot de passe</a></p>'
-            .'<p style="font-size:13px;color:#6b5f50">Pour nous prévenir : <a href="'.$this->e($contact).'">'.$this->e($contact).'</a>. Ce message est envoyé automatiquement à chaque modification de la sécurité de votre compte.</p>');
-        $text = "Bonjour {$user->getName()},\n\n$sentence\n".($extra === '' ? '' : "$extra\n")
-            ."\nLe $when (heure de Paris)".($ip ? ", depuis l'adresse IP $ip" : '').".\n\n"
-            ."C'était bien vous ? Vous n'avez rien à faire.\n"
-            ."Ce n'était pas vous ? Changez tout de suite votre mot de passe : $forgot\npuis prévenez-nous : $contact\n";
+            .'<p style="font-size:14px;color:#6b5f50">'.$this->e($whenLine).'</p>'
+            .($en ? '<p><strong>Was it you?</strong> There is nothing to do.</p><p><strong>Wasn’t it you?</strong> Change your password right away, then let us know:</p>'
+                : '<p><strong>C’était bien vous ?</strong> Vous n’avez rien à faire.</p><p><strong>Ce n’était pas vous ?</strong> Changez tout de suite votre mot de passe, puis prévenez-nous :</p>')
+            .$this->button($forgot, $en ? 'Change my password' : 'Changer mon mot de passe')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'To let us know: ' : 'Pour nous prévenir : ').'<a href="'.$this->e($contact).'">'.$this->e($contact).'</a>. '
+            .($en ? 'This message is sent automatically whenever the security of your account changes.' : 'Ce message est envoyé automatiquement à chaque modification de la sécurité de votre compte.').'</p>');
+        $text = ($en ? "Hello {$user->getName()},\n\n" : "Bonjour {$user->getName()},\n\n")."$sentence\n".($extra === '' ? '' : "$extra\n")."\n$whenLine\n\n"
+            .($en ? "Was it you? There is nothing to do.\nWasn't it you? Change your password right away: $forgot\nthen let us know: $contact\n"
+                : "C'était bien vous ? Vous n'avez rien à faire.\nCe n'était pas vous ? Changez tout de suite votre mot de passe : $forgot\npuis prévenez-nous : $contact\n");
 
         return $this->send($user->getEmail(), $user->getName(), $subject, $text, $html);
     }
 
+    // Lien de confirmation de l'adresse (inscription) : langue du site au moment de l'inscription
     public function sendVerification(User $user, string $token): bool
     {
+        $en = $this->requestLang() === 'en';
         $url = $this->urls->generate('api_verify_email', ['token' => $token], UrlGeneratorInterface::ABSOLUTE_URL);
         $name = $this->e($user->getName());
+        if ($en) {
+            $html = $this->layout("Hello $name,", '<p>Thank you for signing up to the Les galets d’Ambre shop. To activate your account, please confirm your e-mail address:</p>'
+                .$this->button($url, 'Confirm my e-mail address')
+                .'<p style="font-size:13px;color:#6b5f50">This link is valid for 24 hours. If the button does not work, copy this address into your browser:<br>'.$this->e($url).'</p>'
+                .'<p style="font-size:13px;color:#6b5f50">Didn’t sign up? Simply ignore this message.</p>');
+            $text = "Hello {$user->getName()},\n\nTo activate your Les galets d’Ambre account, please confirm your e-mail address:\n$url\n\nThis link is valid for 24 hours. If you did not sign up, ignore this message.\n";
+
+            return $this->send($user->getEmail(), $user->getName(), 'Confirm your e-mail address', $text, $html);
+        }
         $html = $this->layout("Bonjour $name,", '<p>Merci de votre inscription sur la boutique Les galets d’Ambre. Pour activer votre compte, confirmez votre adresse e-mail :</p>'
-            .'<p style="margin:24px 0"><a href="'.$this->e($url).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Confirmer mon adresse e-mail</a></p>'
+            .$this->button($url, 'Confirmer mon adresse e-mail')
             .'<p style="font-size:13px;color:#6b5f50">Ce lien est valable 24 heures. Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>'.$this->e($url).'</p>'
             .'<p style="font-size:13px;color:#6b5f50">Vous n’êtes pas à l’origine de cette inscription ? Ignorez simplement ce message.</p>');
         $text = "Bonjour {$user->getName()},\n\nPour activer votre compte Les galets d’Ambre, confirmez votre adresse e-mail :\n$url\n\nCe lien est valable 24 heures. Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.\n";
@@ -112,27 +142,333 @@ final class AppMailer
     /** @param array{0: string, 1: string}|null $invoicePdf [contenu, nom du fichier] : facture jointe (commande payée) */
     public function sendOrderConfirmation(Order $order, ?array $invoicePdf = null): bool
     {
+        $lang = $order->getLocale();
+        $en = $lang === 'en';
         $paid = $order->getPaidAt() !== null;
-        [$lines, $textLines] = $this->orderLines($order);
-        $total = $this->eur($order->getTotalCents() / 100);
+        [$lines, $textLines] = $this->orderLines($order, $lang);
+        $total = $this->eur($order->getTotalCents() / 100, $lang);
         $address = $this->addressLines($order->getShippingAddress());
+        $ref = $order->getReference();
 
-        $intro = $paid ? 'Nous avons bien reçu votre paiement. Votre commande <strong>'.$order->getReference().'</strong> est confirmée.'
-            : 'Votre commande <strong>'.$order->getReference().'</strong> est bien enregistrée.';
-        $html = $this->layout('Merci pour votre commande, '.$this->e($order->getCustomerName()).' !',
+        $intro = $en
+            ? ($paid ? 'We have received your payment. Your order <strong>'.$ref.'</strong> is confirmed.' : 'Your order <strong>'.$ref.'</strong> has been registered.')
+            : ($paid ? 'Nous avons bien reçu votre paiement. Votre commande <strong>'.$ref.'</strong> est confirmée.' : 'Votre commande <strong>'.$ref.'</strong> est bien enregistrée.');
+        $html = $this->layout(($en ? 'Thank you for your order, ' : 'Merci pour votre commande, ').$this->e($order->getCustomerName()).' !',
             '<p>'.$intro.'</p><table style="border-collapse:collapse;font-size:15px">'.$lines
             .'<tr><td style="padding-top:10px"><strong>Total</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>Adresse de livraison</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
-            .$this->giftMessageHtml($order)
-            .($paid ? '<p style="font-size:13px;color:#6b5f50">Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.</p>' : ''));
-        $text = "Merci pour votre commande, {$order->getCustomerName()} !\n"
-            .($paid ? "Nous avons bien reçu votre paiement. Commande {$order->getReference()} confirmée.\n" : "Commande {$order->getReference()}\n")
-            ."\n$textLines\nTotal : $total\n"
-            .($address === [] ? '' : "\nAdresse de livraison :\n".implode("\n", $address)."\n")
-            .$this->giftMessageText($order);
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.($en ? 'Delivery address' : 'Adresse de livraison').'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .$this->giftMessageHtml($order, $lang)
+            .($paid ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is hand-painted: we will e-mail you as soon as your parcel ships.' : 'Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.').'</p>' : '')
+            .($paid && $invoicePdf !== null && $en ? '<p style="font-size:13px;color:#6b5f50">Your invoice is attached (French invoice with English labels).</p>' : ''));
+        $text = ($en ? "Thank you for your order, {$order->getCustomerName()}!\n" : "Merci pour votre commande, {$order->getCustomerName()} !\n")
+            .($en ? ($paid ? "We have received your payment. Order $ref confirmed.\n" : "Order $ref\n") : ($paid ? "Nous avons bien reçu votre paiement. Commande $ref confirmée.\n" : "Commande $ref\n"))
+            ."\n$textLines\nTotal".($en ? ': ' : ' : ')."$total\n"
+            .($address === [] ? '' : "\n".($en ? 'Delivery address:' : 'Adresse de livraison :')."\n".implode("\n", $address)."\n")
+            .$this->giftMessageText($order, $lang);
 
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Votre commande '.$order->getReference(), $text, $html, null, $invoicePdf);
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Your order ' : 'Votre commande ').$ref, $text, $html, null, $invoicePdf);
     }
+
+    /** Petit message à glisser dans le colis cadeau (affiché seulement s'il y en a un) */
+    private function giftMessageHtml(Order $order, string $lang = 'fr'): string
+    {
+        if (!$order->hasGiftWrap() || $order->getGiftMessage() === null) {
+            return '';
+        }
+
+        return '<p style="margin-top:20px"><strong>'.($lang === 'en' ? 'Gift message' : 'Message cadeau').'</strong></p><p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($order->getGiftMessage()).'</p>';
+    }
+
+    private function giftMessageText(Order $order, string $lang = 'fr'): string
+    {
+        return ($order->hasGiftWrap() && $order->getGiftMessage() !== null) ? "\n".($lang === 'en' ? 'Gift message:' : 'Message cadeau :')."\n".$order->getGiftMessage()."\n" : '';
+    }
+
+    /** @return array{0: string, 1: string} lignes HTML et texte brut du récapitulatif */
+    private function orderLines(Order $order, string $lang = 'fr'): array
+    {
+        $en = $lang === 'en';
+        $html = '';
+        $text = '';
+        $row = function (string $label, string $amount, string $sub = '') use (&$html, &$text, $en): void {
+            $html .= '<tr><td style="padding:4px 12px 4px 0">'.$this->e($label)
+                .($sub !== '' ? '<br><span style="font-size:13px;color:#6b5f50">'.$this->e($sub).'</span>' : '').'</td><td style="text-align:right">'.$amount.'</td></tr>';
+            $text .= '- '.$label.($sub !== '' ? " ($sub)" : '').($en ? ': ' : ' : ').$amount."\n";
+        };
+        foreach ($order->getItems() as $i) {
+            $row((int) $i['qty'].' × '.self::itemName($i, $lang), $this->eur($i['price'] * $i['qty'], $lang), trim((string) ($i['custom']['summary'] ?? '')));
+        }
+        if ($order->hasGiftWrap()) {
+            $row($en ? 'Gift wrapping' : 'Emballage cadeau', $order->getGiftWrapCents() > 0 ? $this->eur($order->getGiftWrapCents() / 100, $lang) : ($en ? 'free' : 'offert'));
+        }
+        $discounts = [
+            [($en ? 'Bundle discount -' : 'Remise lot -').$order->getBundlePercent().' %', $order->getBundleCents()],
+            [($en ? 'Promo code ' : 'Code promo ').$order->getPromoCode(), $order->getPromoCents()],
+            [$en ? 'Gift card' : 'Carte cadeau', $order->getGiftCents()],
+        ];
+        foreach ($discounts as [$label, $cents]) {
+            if ($cents > 0) {
+                $row($label, '− '.$this->eur($cents / 100, $lang));
+            }
+        }
+        if ($order->getShippingCountry() !== null) {
+            $row($en ? 'Delivery' : 'Livraison', $order->getShippingCents() > 0 ? $this->eur($order->getShippingCents() / 100, $lang) : ($en ? 'free' : 'offerte'));
+        }
+
+        return [$html, $text];
+    }
+
+    /** Nom d'un article de commande dans la langue du client (le nom anglais est enregistré avec la commande quand il existe). */
+    public static function itemName(array $item, string $lang): string
+    {
+        $en = trim((string) ($item['nameEn'] ?? ''));
+
+        return $lang === 'en' && $en !== '' ? $en : (string) ($item['name'] ?? '');
+    }
+
+    // Accusé de réception pour le visiteur (langue du site au moment de l'envoi du formulaire)
+    public function sendContactAck(ContactMessage $m): bool
+    {
+        if ($this->requestLang() === 'en') {
+            $html = $this->layout('Thank you '.$this->e($m->getName()).', we have received your message',
+                '<p>We usually reply within 2 working days.</p><p style="font-size:13px;color:#6b5f50">For your records, here is your message:</p>'
+                .'<p style="white-space:pre-line;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($m->getMessage()).'</p>');
+            $text = "Thank you {$m->getName()}, we have received your message. We usually reply within 2 working days.\n\nYour message:\n{$m->getMessage()}\n";
+
+            return $this->send($m->getEmail(), $m->getName(), 'We have received your message', $text, $html);
+        }
+        $html = $this->layout('Merci '.$this->e($m->getName()).', nous avons bien reçu votre message',
+            '<p>Nous vous répondons en général sous 48 h ouvrées.</p><p style="font-size:13px;color:#6b5f50">Pour mémoire, voici votre message :</p>'
+            .'<p style="white-space:pre-line;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($m->getMessage()).'</p>');
+        $text = "Merci {$m->getName()}, nous avons bien reçu votre message. Nous vous répondons en général sous 48 h ouvrées.\n\nVotre message :\n{$m->getMessage()}\n";
+
+        return $this->send($m->getEmail(), $m->getName(), 'Nous avons bien reçu votre message', $text, $html);
+    }
+
+
+    private const QUOTE_LABELS_EN = [
+        'project' => ['interieur' => 'Indoor', 'exterieur' => 'Outdoor'],
+        'budget' => ['moins-500' => 'Under €500', '500-1000' => '€500 to €1,000', '1000-2500' => '€1,000 to €2,500', 'plus-2500' => 'Over €2,500', 'ne-sais-pas' => 'Not sure yet'],
+    ];
+
+    /** Résumé de la demande, en HTML (pour le client dans sa langue, et pour la boutique en français). */
+    private function quoteSummary(QuoteRequest $q, bool $withPhotos, string $lang = 'fr'): string
+    {
+        $en = $lang === 'en';
+        $none = $en ? 'not specified' : 'non précisé';
+        $size = ($q->getWidthCm() && $q->getHeightCm()) ? $q->getWidthCm().' × '.$q->getHeightCm().' cm' : ($en ? 'not specified' : 'non précisées');
+        $project = $en ? (self::QUOTE_LABELS_EN['project'][$q->getProjectType()] ?? $q->getProjectType()) : (QuoteRequest::PROJECT_LABELS[$q->getProjectType()] ?? $q->getProjectType());
+        $budget = $q->getBudget()
+            ? ($en ? (self::QUOTE_LABELS_EN['budget'][$q->getBudget()] ?? $q->getBudget()) : (QuoteRequest::BUDGET_LABELS[$q->getBudget()] ?? $q->getBudget()))
+            : $none;
+        $rows = $en
+            ? ['Project type' => $project, 'Wall size' => $size, 'Location' => $q->getLocation() ?: $none, 'Budget' => $budget, 'Wanted by' => $q->getDesiredBy() ?: $none]
+            : ['Type de projet' => $project, 'Dimensions du mur' => $size, 'Lieu' => $q->getLocation() ?: $none, 'Budget' => $budget, 'Pour quand' => $q->getDesiredBy() ?: $none];
+        $html = '<table style="border-collapse:collapse;font-size:14px">';
+        foreach ($rows as $label => $value) {
+            $html .= '<tr><td style="padding:3px 14px 3px 0;color:#6b5f50">'.$label.'</td><td>'.$this->e((string) $value).'</td></tr>';
+        }
+        $html .= '</table><p style="white-space:pre-wrap;font-size:14px;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($q->getDescription()).'</p>';
+        if ($withPhotos && $q->getPhotos() !== []) {
+            $html .= '<p style="font-size:14px"><strong>Photos du mur :</strong><br>';
+            foreach ($q->getPhotos() as $i => $url) {
+                $html .= '<a href="'.$this->e((string) $url).'">Photo '.($i + 1).'</a> ';
+            }
+            $html .= '</p>';
+        }
+
+        return $html;
+    }
+
+    /** Accusé de réception envoyé à la personne qui demande un devis. */
+    public function sendQuoteAck(QuoteRequest $q): bool
+    {
+        $ref = $q->getReference();
+        if ($q->getLang() === 'en') {
+            $html = $this->layout('Quote request '.$ref.' received',
+                '<p>Hello '.$this->e($q->getName()).', thank you for your mural request. I will study it and reply with a quote, usually within <strong>3 working days</strong>.</p>'
+                .$this->quoteSummary($q, false, 'en')
+                .'<p style="font-size:13px;color:#6b5f50">Something to add? Simply reply to this e-mail.</p>');
+            $text = "Hello {$q->getName()},\n\nThank you for your mural request ($ref). I will study it and reply with a quote, usually within 3 working days.\n\n"
+                .'Type: '.(self::QUOTE_LABELS_EN['project'][$q->getProjectType()] ?? '')."\n".$q->getDescription()."\n";
+
+            return $this->send($q->getEmail(), $q->getName(), 'Your quote request '.$ref, $text, $html);
+        }
+        $html = $this->layout('Demande de devis '.$ref.' bien reçue',
+            '<p>Bonjour '.$this->e($q->getName()).', merci pour votre demande de fresque. Je l’étudie et je vous réponds avec un devis, en général sous <strong>3 jours ouvrés</strong>.</p>'
+            .$this->quoteSummary($q, false)
+            .'<p style="font-size:13px;color:#6b5f50">Une précision à ajouter ? Répondez simplement à cet e-mail.</p>');
+        $text = "Bonjour {$q->getName()},\n\nMerci pour votre demande de fresque ($ref). Je l'étudie et je vous réponds avec un devis, en général sous 3 jours ouvrés.\n\n"
+            .'Type : '.(QuoteRequest::PROJECT_LABELS[$q->getProjectType()] ?? '')."\n".$q->getDescription()."\n";
+
+        return $this->send($q->getEmail(), $q->getName(), 'Votre demande de devis '.$ref, $text, $html);
+    }
+
+    /** Le devis chiffré, avec le lien de la page où régler l'acompte. */
+    public function sendQuote(QuoteRequest $q): bool
+    {
+        $lang = $q->getLang();
+        $en = $lang === 'en';
+        $ref = $q->getReference();
+        $amount = $this->eur(($q->getAmountCents() ?? 0) / 100, $lang);
+        $deposit = ($q->depositCents() ?? 0) > 0 ? $this->eur($q->depositCents() / 100, $lang) : null;
+        $url = $this->siteUrl($lang, '/devis/', '/en/quote/').$q->getPayToken();
+        $tax = $en ? 'incl. VAT' : 'TTC';
+
+        $html = $this->layout(($en ? 'Your quote ' : 'Votre devis ').$ref,
+            '<p>'.($en ? 'Hello '.$this->e($q->getName()).', here is my quote for your mural project.' : 'Bonjour '.$this->e($q->getName()).', voici mon devis pour votre projet de fresque.').'</p>'
+            .'<p style="font-size:20px"><strong>'.$amount.'</strong> <span style="font-size:13px;color:#6b5f50">'.$tax.'</span></p>'
+            .($q->getQuoteMessage() ? '<p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($q->getQuoteMessage()).'</p>' : '')
+            .($deposit !== null
+                ? '<p>'.($en ? 'To book your slot, a deposit of <strong>'.$deposit.'</strong> ('.$q->getDepositPercent().' %) is payable online:'
+                    : 'Pour réserver votre créneau, un acompte de <strong>'.$deposit.'</strong> ('.$q->getDepositPercent().' %) est à régler en ligne :').'</p>'
+                  .$this->button($url, $en ? 'See the quote and pay the deposit' : 'Voir le devis et régler l’acompte')
+                : '<p><a href="'.$this->e($url).'">'.($en ? 'See the quote online' : 'Voir le devis en ligne').'</a></p>')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'A question, something to adjust? Simply reply to this e-mail.' : 'Une question, un ajustement à demander ? Répondez simplement à cet e-mail.').'</p>');
+        $text = $en
+            ? "Hello {$q->getName()},\n\nHere is my quote for your mural project ($ref): $amount $tax.\n"
+                .($q->getQuoteMessage() ? "\n{$q->getQuoteMessage()}\n" : '')
+                .($deposit !== null ? "\nDeposit payable online: $deposit ({$q->getDepositPercent()} %).\n" : '')
+                ."\nSee the quote: $url\n"
+            : "Bonjour {$q->getName()},\n\nVoici mon devis pour votre projet de fresque ($ref) : $amount $tax.\n"
+                .($q->getQuoteMessage() ? "\n{$q->getQuoteMessage()}\n" : '')
+                .($deposit !== null ? "\nAcompte à régler en ligne : $deposit ({$q->getDepositPercent()} %).\n" : '')
+                ."\nVoir le devis : $url\n";
+
+        return $this->send($q->getEmail(), $q->getName(), ($en ? 'Your quote ' : 'Votre devis ').$ref, $text, $html);
+    }
+
+    /** Acompte reçu : confirmation au client (dans sa langue) et alerte à la boutique (en français). */
+    public function sendDepositReceived(QuoteRequest $q, string $shopEmail): bool
+    {
+        $lang = $q->getLang();
+        $ref = $q->getReference();
+        $deposit = $this->eur(($q->depositCents() ?? 0) / 100, $lang);
+        if ($lang === 'en') {
+            $html = $this->layout('Deposit received, thank you!',
+                '<p>Hello '.$this->e($q->getName()).', I have received your deposit of <strong>'.$deposit.'</strong> for the mural <strong>'.$ref.'</strong>. Your project is booked.</p>'
+                .'<p>I will write to you very soon to agree on the details and the date together.</p>');
+            $ok = $this->send($q->getEmail(), $q->getName(), 'Deposit received – '.$ref, "Hello {$q->getName()},\n\nI have received your deposit of $deposit for the mural $ref. Your project is booked: I will write to you very soon to agree on the details and the date.\n", $html);
+        } else {
+            $html = $this->layout('Acompte reçu, merci !',
+                '<p>Bonjour '.$this->e($q->getName()).', j’ai bien reçu votre acompte de <strong>'.$deposit.'</strong> pour la fresque <strong>'.$ref.'</strong>. Votre projet est réservé.</p>'
+                .'<p>Je vous écris très vite pour convenir ensemble des détails et de la date.</p>');
+            $ok = $this->send($q->getEmail(), $q->getName(), 'Acompte reçu – '.$ref, "Bonjour {$q->getName()},\n\nJ'ai bien reçu votre acompte de $deposit pour la fresque $ref. Votre projet est réservé : je vous écris très vite pour convenir des détails et de la date.\n", $html);
+        }
+
+        $shopDeposit = $this->eur(($q->depositCents() ?? 0) / 100);
+        $this->send($shopEmail, 'Les galets d’Ambre', '[Acompte payé] '.$ref.' – '.$shopDeposit,
+            "Acompte de $shopDeposit reçu pour le devis $ref ({$q->getName()} <{$q->getEmail()}>).\n",
+            $this->layout('Acompte payé : '.$ref, '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt; a réglé l’acompte de <strong>'.$shopDeposit.'</strong>.</p>'),
+            new Address($q->getEmail(), $q->getName()));
+
+        return $ok;
+    }
+
+    // « Mot de passe oublié » : lien vers la page du site ; le jeton est dans le FRAGMENT (#…), jamais envoyé à un serveur
+    public function sendPasswordReset(User $user, string $token, string $lang = 'fr'): bool
+    {
+        $url = $this->siteUrl($lang, '/nouveau-mot-de-passe', '/en/reset-password').'#token='.$token;
+        $name = $this->e($user->getName());
+        if ($lang === 'en') {
+            $html = $this->layout("Hello $name,", '<p>You asked to reset the password of your Les galets d’Ambre account.</p>'
+                .$this->button($url, 'Choose a new password')
+                .'<p style="font-size:13px;color:#6b5f50">This link is valid for 1 hour and can only be used once. If the button does not work, copy this address into your browser:<br>'.$this->e($url).'</p>'
+                .'<p style="font-size:13px;color:#6b5f50">Didn’t ask for this? Ignore this message: your password stays unchanged.</p>');
+            $text = "Hello {$user->getName()},\n\nTo choose a new password (link valid for 1 hour, single use):\n$url\n\nDidn't ask for this? Ignore this message: your password stays unchanged.\n";
+
+            return $this->send($user->getEmail(), $user->getName(), 'Reset your password', $text, $html);
+        }
+        $html = $this->layout("Bonjour $name,", '<p>Vous avez demandé à réinitialiser le mot de passe de votre compte Les galets d’Ambre.</p>'
+            .$this->button($url, 'Choisir un nouveau mot de passe')
+            .'<p style="font-size:13px;color:#6b5f50">Ce lien est valable 1 heure et ne peut servir qu’une fois. Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>'.$this->e($url).'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">Vous n’êtes pas à l’origine de cette demande ? Ignorez ce message : votre mot de passe reste inchangé.</p>');
+        $text = "Bonjour {$user->getName()},\n\nPour choisir un nouveau mot de passe (lien valable 1 heure, usage unique) :\n$url\n\nVous n'êtes pas à l'origine de cette demande ? Ignorez ce message : votre mot de passe reste inchangé.\n";
+
+        return $this->send($user->getEmail(), $user->getName(), 'Réinitialisation de votre mot de passe', $text, $html);
+    }
+
+    // Colis expédié : transporteur, numéro de suivi et lien (si renseignés dans le back-office)
+    public function sendShipped(Order $order): bool
+    {
+        $lang = $order->getLocale();
+        $en = $lang === 'en';
+        [$lines, $textLines] = $this->orderLines($order, $lang);
+        $address = $this->addressLines($order->getShippingAddress());
+        $carrier = (string) $order->getCarrier();
+        $number = (string) $order->getTrackingNumber();
+        $url = (string) $order->getTrackingUrl();
+        $ref = $order->getReference();
+        $colon = $en ? ':' : ' :';
+
+        $track = '';
+        $trackText = '';
+        if ($number !== '') {
+            $carrierName = $carrier !== '' ? $carrier : ($en ? 'parcel' : 'colis');
+            $track = '<p><strong>'.($en ? 'Carrier' : 'Transporteur').$colon.'</strong> '.$this->e($carrierName).'<br><strong>'.($en ? 'Tracking number' : 'Numéro de suivi').$colon.'</strong> '.$this->e($number).'</p>';
+            $trackText = ($en ? 'Carrier' : 'Transporteur')."$colon $carrierName\n".($en ? 'Tracking number' : 'Numéro de suivi')."$colon $number\n";
+            if ($url !== '') {
+                $track .= $this->button($url, $en ? 'Track my parcel' : 'Suivre mon colis');
+                $trackText .= ($en ? 'Track my parcel' : 'Suivre mon colis')."$colon $url\n";
+            }
+        }
+        $html = $this->layout($en ? 'Your order is on its way!' : 'Votre commande est en route !',
+            '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', your order <strong>'.$ref.'</strong> has just been shipped.'
+                : 'Bonjour '.$this->e($order->getCustomerName()).', votre commande <strong>'.$ref.'</strong> vient d’être expédiée.').'</p>'.$track
+            .'<table style="border-collapse:collapse;font-size:15px">'.$lines.'</table>'
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.($en ? 'Delivery address' : 'Adresse de livraison').'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is carefully packed. A problem on delivery? Simply reply to this e-mail.' : 'Chaque galet est emballé avec soin. Un problème à la réception ? Répondez simplement à cet e-mail.').'</p>');
+        $text = ($en ? "Hello {$order->getCustomerName()},\n\nYour order $ref has just been shipped.\n\n" : "Bonjour {$order->getCustomerName()},\n\nVotre commande $ref vient d'être expédiée.\n\n")
+            ."$trackText\n$textLines"
+            .($address === [] ? '' : "\n".($en ? 'Delivery address:' : 'Adresse de livraison :')."\n".implode("\n", $address)."\n");
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $en ? "Your order $ref has shipped" : "Votre commande $ref est expédiée", $text, $html);
+    }
+
+    // Remboursement effectué
+    /** @param array{0: string, 1: string}|null $creditNotePdf [contenu, nom du fichier] : avoir joint */
+    public function sendRefund(Order $order, ?array $creditNotePdf = null): bool
+    {
+        $lang = $order->getLocale();
+        $ref = $order->getReference();
+        $amount = $this->eur($order->getTotalCents() / 100, $lang);
+        if ($lang === 'en') {
+            $html = $this->layout('Your order has been refunded',
+                '<p>Hello '.$this->e($order->getCustomerName()).', we have refunded your order <strong>'.$ref.'</strong>: <strong>'.$amount.'</strong>.</p>'
+                .'<p>The amount will be credited back to your original payment method within 5 to 10 working days, depending on your bank.</p>'
+                .($creditNotePdf !== null ? '<p>The corresponding credit note is attached (French document with English labels).</p>' : '')
+                .'<p style="font-size:13px;color:#6b5f50">A question? Simply reply to this e-mail.</p>');
+            $text = "Hello {$order->getCustomerName()},\n\nWe have refunded your order $ref: $amount.\nThe amount will be credited back to your original payment method within 5 to 10 working days, depending on your bank.\n";
+
+            return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Refund of your order '.$ref, $text, $html, null, $creditNotePdf);
+        }
+        $html = $this->layout('Votre commande a été remboursée',
+            '<p>Bonjour '.$this->e($order->getCustomerName()).', nous avons remboursé votre commande <strong>'.$ref.'</strong> : <strong>'.$amount.'</strong>.</p>'
+            .'<p>Le montant revient sur votre moyen de paiement d’origine sous 5 à 10 jours ouvrés, selon votre banque.</p>'
+            .($creditNotePdf !== null ? '<p>Vous trouverez l’avoir correspondant en pièce jointe.</p>' : '')
+            .'<p style="font-size:13px;color:#6b5f50">Une question ? Répondez simplement à cet e-mail.</p>');
+        $text = "Bonjour {$order->getCustomerName()},\n\nNous avons remboursé votre commande $ref : $amount.\nLe montant revient sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés, selon votre banque.\n";
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Remboursement de votre commande '.$ref, $text, $html, null, $creditNotePdf);
+    }
+
+    /** Langue du site pendant la requête en cours (le React envoie Accept-Language : fr ou en) ; « fr » hors requête (tâches planifiées). */
+    private function requestLang(): string
+    {
+        return $this->requests->getCurrentRequest()?->getPreferredLanguage(['fr', 'en']) === 'en' ? 'en' : 'fr';
+    }
+
+    /** Adresse d'une page du site dans la bonne langue */
+    private function siteUrl(string $lang, string $frPath, string $enPath): string
+    {
+        return rtrim($this->frontendUrl, '/').($lang === 'en' ? $enPath : $frPath);
+    }
+
+    private function button(string $url, string $label): string
+    {
+        return '<p style="margin:24px 0"><a href="'.$this->e($url).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">'.$this->e($label).'</a></p>';
+    }
+
 
     // Prévient la boutique qu'une commande vient d'être payée (à préparer et expédier)
     public function sendNewOrderNotification(Order $order, string $shopEmail): bool
@@ -298,52 +634,6 @@ final class AppMailer
         return $out;
     }
 
-    /** Petit message à glisser dans le colis cadeau (affiché seulement s'il y en a un) */
-    private function giftMessageHtml(Order $order): string
-    {
-        if (!$order->hasGiftWrap() || $order->getGiftMessage() === null) {
-            return '';
-        }
-
-        return '<p style="margin-top:20px"><strong>Message cadeau</strong></p><p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($order->getGiftMessage()).'</p>';
-    }
-
-    private function giftMessageText(Order $order): string
-    {
-        return ($order->hasGiftWrap() && $order->getGiftMessage() !== null) ? "\nMessage cadeau :\n".$order->getGiftMessage()."\n" : '';
-    }
-
-    /** @return array{0: string, 1: string} lignes HTML et texte brut du récapitulatif */
-    private function orderLines(Order $order): array
-    {
-        $html = '';
-        $text = '';
-        foreach ($order->getItems() as $i) {
-            $summary = trim((string) ($i['custom']['summary'] ?? ''));
-            $html .= '<tr><td style="padding:4px 12px 4px 0">'.(int) $i['qty'].' × '.$this->e((string) $i['name'])
-                .($summary !== '' ? '<br><span style="font-size:13px;color:#6b5f50">'.$this->e($summary).'</span>' : '').'</td><td style="text-align:right">'.$this->eur($i['price'] * $i['qty']).'</td></tr>';
-            $text .= "- {$i['qty']} x {$i['name']}".($summary !== '' ? " ($summary)" : '').' : '.$this->eur($i['price'] * $i['qty'])."\n";
-        }
-        if ($order->hasGiftWrap()) {
-            $price = $order->getGiftWrapCents() > 0 ? $this->eur($order->getGiftWrapCents() / 100) : 'offert';
-            $html .= '<tr><td style="padding:4px 12px 4px 0">Emballage cadeau</td><td style="text-align:right">'.$price.'</td></tr>';
-            $text .= "- Emballage cadeau : $price\n";
-        }
-        foreach ([['Remise lot -'.$order->getBundlePercent().' %', $order->getBundleCents()], ['Code promo '.$order->getPromoCode(), $order->getPromoCents()], ['Carte cadeau', $order->getGiftCents()]] as [$label, $cents]) {
-            if ($cents > 0) {
-                $html .= '<tr><td style="padding:4px 12px 4px 0">'.$this->e($label).'</td><td style="text-align:right">− '.$this->eur($cents / 100).'</td></tr>';
-                $text .= "- $label : -".$this->eur($cents / 100)."\n";
-            }
-        }
-        if ($order->getShippingCountry() !== null) {
-            $price = $order->getShippingCents() > 0 ? $this->eur($order->getShippingCents() / 100) : 'offerte';
-            $html .= '<tr><td style="padding:4px 12px 4px 0">Livraison</td><td style="text-align:right">'.$price.'</td></tr>';
-            $text .= "- Livraison : $price\n";
-        }
-
-        return [$html, $text];
-    }
-
     /** @return string[] */
     private function addressLines(?array $a): array
     {
@@ -369,58 +659,7 @@ final class AppMailer
             new Address($m->getEmail(), $m->getName()));
     }
 
-    // Accusé de réception pour le visiteur
-    public function sendContactAck(ContactMessage $m): bool
-    {
-        $html = $this->layout('Merci '.$this->e($m->getName()).', nous avons bien reçu votre message',
-            '<p>Nous vous répondons en général sous 48 h ouvrées.</p><p style="font-size:13px;color:#6b5f50">Pour mémoire, voici votre message :</p>'
-            .'<p style="white-space:pre-line;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($m->getMessage()).'</p>');
-        $text = "Merci {$m->getName()}, nous avons bien reçu votre message. Nous vous répondons en général sous 48 h ouvrées.\n\nVotre message :\n{$m->getMessage()}\n";
-
-        return $this->send($m->getEmail(), $m->getName(), 'Nous avons bien reçu votre message', $text, $html);
-    }
-
     // ---- Devis de fresque -------------------------------------------------------------------------------------------------
-
-    /** Résumé de la demande, en HTML (pour le client et pour la boutique). */
-    private function quoteSummary(QuoteRequest $q, bool $withPhotos): string
-    {
-        $size = ($q->getWidthCm() && $q->getHeightCm()) ? $q->getWidthCm().' × '.$q->getHeightCm().' cm' : 'non précisées';
-        $rows = [
-            'Type de projet' => QuoteRequest::PROJECT_LABELS[$q->getProjectType()] ?? $q->getProjectType(),
-            'Dimensions du mur' => $size,
-            'Lieu' => $q->getLocation() ?: 'non précisé',
-            'Budget' => $q->getBudget() ? (QuoteRequest::BUDGET_LABELS[$q->getBudget()] ?? $q->getBudget()) : 'non précisé',
-            'Pour quand' => $q->getDesiredBy() ?: 'non précisé',
-        ];
-        $html = '<table style="border-collapse:collapse;font-size:14px">';
-        foreach ($rows as $label => $value) {
-            $html .= '<tr><td style="padding:3px 14px 3px 0;color:#6b5f50">'.$label.'</td><td>'.$this->e((string) $value).'</td></tr>';
-        }
-        $html .= '</table><p style="white-space:pre-wrap;font-size:14px;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($q->getDescription()).'</p>';
-        if ($withPhotos && $q->getPhotos() !== []) {
-            $html .= '<p style="font-size:14px"><strong>Photos du mur :</strong><br>';
-            foreach ($q->getPhotos() as $i => $url) {
-                $html .= '<a href="'.$this->e((string) $url).'">Photo '.($i + 1).'</a> ';
-            }
-            $html .= '</p>';
-        }
-
-        return $html;
-    }
-
-    /** Accusé de réception envoyé à la personne qui demande un devis. */
-    public function sendQuoteAck(QuoteRequest $q): bool
-    {
-        $html = $this->layout('Demande de devis '.$q->getReference().' bien reçue',
-            '<p>Bonjour '.$this->e($q->getName()).', merci pour votre demande de fresque. Je l’étudie et je vous réponds avec un devis, en général sous <strong>3 jours ouvrés</strong>.</p>'
-            .$this->quoteSummary($q, false)
-            .'<p style="font-size:13px;color:#6b5f50">Une précision à ajouter ? Répondez simplement à cet e-mail.</p>');
-        $text = "Bonjour {$q->getName()},\n\nMerci pour votre demande de fresque ({$q->getReference()}). Je l'étudie et je vous réponds avec un devis, en général sous 3 jours ouvrés.\n\n"
-            .'Type : '.(QuoteRequest::PROJECT_LABELS[$q->getProjectType()] ?? '')."\n".$q->getDescription()."\n";
-
-        return $this->send($q->getEmail(), $q->getName(), 'Votre demande de devis '.$q->getReference(), $text, $html);
-    }
 
     /** Prévient la boutique d'une nouvelle demande (la réponse va directement au client). */
     public function sendQuoteNotification(QuoteRequest $q, string $shopEmail): bool
@@ -431,91 +670,6 @@ final class AppMailer
         $text = "Nouvelle demande de devis {$q->getReference()}\n{$q->getName()} <{$q->getEmail()}>\n\n{$q->getDescription()}\n\n".implode("\n", $q->getPhotos())."\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Devis] '.$q->getReference().' – '.$q->getName(), $text, $html, new Address($q->getEmail(), $q->getName()));
-    }
-
-    /** Le devis chiffré, avec le lien de la page où régler l'acompte. */
-    public function sendQuote(QuoteRequest $q): bool
-    {
-        $amount = $this->eur(($q->getAmountCents() ?? 0) / 100);
-        $deposit = ($q->depositCents() ?? 0) > 0 ? $this->eur($q->depositCents() / 100) : null;
-        $url = rtrim($this->frontendUrl, '/').($q->getLang() === 'en' ? '/en/quote/' : '/devis/').$q->getPayToken();
-
-        $html = $this->layout('Votre devis '.$q->getReference(),
-            '<p>Bonjour '.$this->e($q->getName()).', voici mon devis pour votre projet de fresque.</p>'
-            .'<p style="font-size:20px"><strong>'.$amount.'</strong> <span style="font-size:13px;color:#6b5f50">TTC</span></p>'
-            .($q->getQuoteMessage() ? '<p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($q->getQuoteMessage()).'</p>' : '')
-            .($deposit !== null
-                ? '<p>Pour réserver votre créneau, un acompte de <strong>'.$deposit.'</strong> ('.$q->getDepositPercent().' %) est à régler en ligne :</p>'
-                  .'<p style="margin:24px 0"><a href="'.$this->e($url).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Voir le devis et régler l’acompte</a></p>'
-                : '<p><a href="'.$this->e($url).'">Voir le devis en ligne</a></p>')
-            .'<p style="font-size:13px;color:#6b5f50">Une question, un ajustement à demander ? Répondez simplement à cet e-mail.</p>');
-        $text = "Bonjour {$q->getName()},\n\nVoici mon devis pour votre projet de fresque ({$q->getReference()}) : $amount TTC.\n"
-            .($q->getQuoteMessage() ? "\n{$q->getQuoteMessage()}\n" : '')
-            .($deposit !== null ? "\nAcompte à régler en ligne : $deposit ({$q->getDepositPercent()} %).\n" : '')
-            ."\nVoir le devis : $url\n";
-
-        return $this->send($q->getEmail(), $q->getName(), 'Votre devis '.$q->getReference(), $text, $html);
-    }
-
-    /** Acompte reçu : confirmation au client et alerte à la boutique. */
-    public function sendDepositReceived(QuoteRequest $q, string $shopEmail): bool
-    {
-        $deposit = $this->eur(($q->depositCents() ?? 0) / 100);
-        $html = $this->layout('Acompte reçu, merci !',
-            '<p>Bonjour '.$this->e($q->getName()).', j’ai bien reçu votre acompte de <strong>'.$deposit.'</strong> pour la fresque <strong>'.$q->getReference().'</strong>. Votre projet est réservé.</p>'
-            .'<p>Je vous écris très vite pour convenir ensemble des détails et de la date.</p>');
-        $ok = $this->send($q->getEmail(), $q->getName(), 'Acompte reçu – '.$q->getReference(), "Bonjour {$q->getName()},\n\nJ'ai bien reçu votre acompte de $deposit pour la fresque {$q->getReference()}. Votre projet est réservé : je vous écris très vite pour convenir des détails et de la date.\n", $html);
-
-        $this->send($shopEmail, 'Les galets d’Ambre', '[Acompte payé] '.$q->getReference().' – '.$deposit,
-            "Acompte de $deposit reçu pour le devis {$q->getReference()} ({$q->getName()} <{$q->getEmail()}>).\n",
-            $this->layout('Acompte payé : '.$q->getReference(), '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt; a réglé l’acompte de <strong>'.$deposit.'</strong>.</p>'),
-            new Address($q->getEmail(), $q->getName()));
-
-        return $ok;
-    }
-
-    // « Mot de passe oublié » : lien vers la page du site ; le jeton est dans le FRAGMENT (#…), jamais envoyé à un serveur
-    public function sendPasswordReset(User $user, string $token, string $lang = 'fr'): bool
-    {
-        $url = rtrim($this->frontendUrl, '/').($lang === 'en' ? '/en/reset-password' : '/nouveau-mot-de-passe').'#token='.$token;
-        $name = $this->e($user->getName());
-        $html = $this->layout("Bonjour $name,", '<p>Vous avez demandé à réinitialiser le mot de passe de votre compte Les galets d’Ambre.</p>'
-            .'<p style="margin:24px 0"><a href="'.$this->e($url).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Choisir un nouveau mot de passe</a></p>'
-            .'<p style="font-size:13px;color:#6b5f50">Ce lien est valable 1 heure et ne peut servir qu’une fois. Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>'.$this->e($url).'</p>'
-            .'<p style="font-size:13px;color:#6b5f50">Vous n’êtes pas à l’origine de cette demande ? Ignorez ce message : votre mot de passe reste inchangé.</p>');
-        $text = "Bonjour {$user->getName()},\n\nPour choisir un nouveau mot de passe (lien valable 1 heure, usage unique) :\n$url\n\nVous n'êtes pas à l'origine de cette demande ? Ignorez ce message : votre mot de passe reste inchangé.\n";
-
-        return $this->send($user->getEmail(), $user->getName(), 'Réinitialisation de votre mot de passe', $text, $html);
-    }
-
-    // Colis expédié : transporteur, numéro de suivi et lien (si renseignés dans le back-office)
-    public function sendShipped(Order $order): bool
-    {
-        [$lines, $textLines] = $this->orderLines($order);
-        $address = $this->addressLines($order->getShippingAddress());
-        $carrier = (string) $order->getCarrier();
-        $number = (string) $order->getTrackingNumber();
-        $url = (string) $order->getTrackingUrl();
-
-        $track = '';
-        $trackText = '';
-        if ($number !== '') {
-            $track = '<p><strong>Transporteur :</strong> '.$this->e($carrier !== '' ? $carrier : 'colis').'<br><strong>Numéro de suivi :</strong> '.$this->e($number).'</p>';
-            $trackText = 'Transporteur : '.($carrier !== '' ? $carrier : 'colis')."\nNuméro de suivi : $number\n";
-            if ($url !== '') {
-                $track .= '<p style="margin:24px 0"><a href="'.$this->e($url).'" style="background:#0f2a6b;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Suivre mon colis</a></p>';
-                $trackText .= "Suivre mon colis : $url\n";
-            }
-        }
-        $html = $this->layout('Votre commande est en route !',
-            '<p>Bonjour '.$this->e($order->getCustomerName()).', votre commande <strong>'.$order->getReference().'</strong> vient d’être expédiée.</p>'.$track
-            .'<table style="border-collapse:collapse;font-size:15px">'.$lines.'</table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>Adresse de livraison</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
-            .'<p style="font-size:13px;color:#6b5f50">Chaque galet est emballé avec soin. Un problème à la réception ? Répondez simplement à cet e-mail.</p>');
-        $text = "Bonjour {$order->getCustomerName()},\n\nVotre commande {$order->getReference()} vient d'être expédiée.\n\n$trackText\n$textLines"
-            .($address === [] ? '' : "\nAdresse de livraison :\n".implode("\n", $address)."\n");
-
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Votre commande '.$order->getReference().' est expédiée', $text, $html);
     }
 
     // Produit de nouveau disponible : e-mail unique à la personne inscrite à l'alerte « prévenez-moi »
@@ -551,21 +705,6 @@ final class AppMailer
         $text = "Nouvel avis ({$r->getRating()}/5) de {$r->getAuthorName()} sur {$r->getProduct()->getName()} :\n\n{$r->getBody()}\n\nModérer : $url\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', 'Nouvel avis à modérer – '.$r->getProduct()->getName(), $text, $html);
-    }
-
-    // Remboursement effectué
-    /** @param array{0: string, 1: string}|null $creditNotePdf [contenu, nom du fichier] : avoir joint */
-    public function sendRefund(Order $order, ?array $creditNotePdf = null): bool
-    {
-        $amount = $this->eur($order->getTotalCents() / 100);
-        $html = $this->layout('Votre commande a été remboursée',
-            '<p>Bonjour '.$this->e($order->getCustomerName()).', nous avons remboursé votre commande <strong>'.$order->getReference().'</strong> : <strong>'.$amount.'</strong>.</p>'
-            .'<p>Le montant revient sur votre moyen de paiement d’origine sous 5 à 10 jours ouvrés, selon votre banque.</p>'
-            .($creditNotePdf !== null ? '<p>Vous trouverez l’avoir correspondant en pièce jointe.</p>' : '')
-            .'<p style="font-size:13px;color:#6b5f50">Une question ? Répondez simplement à cet e-mail.</p>');
-        $text = "Bonjour {$order->getCustomerName()},\n\nNous avons remboursé votre commande {$order->getReference()} : $amount.\nLe montant revient sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés, selon votre banque.\n";
-
-        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), 'Remboursement de votre commande '.$order->getReference(), $text, $html, null, $creditNotePdf);
     }
 
     /** Carte cadeau payée : le code part à l'acheteur, et au destinataire s'il a été renseigné. */
@@ -646,8 +785,9 @@ final class AppMailer
         return htmlspecialchars($s, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    private function eur(int|float $n): string
+    /** Montant : « 25,00 € » en français, « €25.00 » en anglais */
+    private function eur(int|float $n, string $lang = 'fr'): string
     {
-        return number_format((float) $n, 2, ',', ' ').' €';
+        return $lang === 'en' ? '€'.number_format((float) $n, 2, '.', ',') : number_format((float) $n, 2, ',', ' ').' €';
     }
 }

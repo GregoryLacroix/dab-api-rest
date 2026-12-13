@@ -64,6 +64,9 @@ final class OrderService
             [$extraCents, $custom] = $this->personalize($product, $line['custom'], $locale, $line['index']);
             $unitCents = $product->getPriceCents() + $extraCents;
             $item = ['productId' => $line['productId'], 'name' => $product->getName(), 'price' => Money::fromCents($unitCents), 'qty' => $line['qty']];
+            if ($product->getNameEn()) {
+                $item['nameEn'] = $product->getNameEn(); // e-mails et factures des clients anglophones
+            }
             if ($custom !== null) {
                 $item['custom'] = $custom;
             }
