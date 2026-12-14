@@ -356,6 +356,18 @@ class Order
 
     /** Droit de rétractation : 14 jours après la livraison */
     public const WITHDRAWAL_DAYS = 14;
+    /** Article abîmé ou non conforme : signalement en ligne (avec photos) jusqu'à 30 jours après la livraison */
+    public const DAMAGE_REPORT_DAYS = 30;
+
+    /** Date limite de signalement en ligne d'un article abîmé (mêmes règles de départ que la rétractation) */
+    public function getDamageDeadline(): ?\DateTimeImmutable
+    {
+        if ($this->deliveredAt !== null) {
+            return $this->deliveredAt->modify('+'.self::DAMAGE_REPORT_DAYS.' days');
+        }
+
+        return $this->shippedAt?->modify('+'.(self::DAMAGE_REPORT_DAYS + 7).' days');
+    }
 
     /**
      * Date limite de rétractation : 14 jours après la livraison (« livrée » dans le back-office) ; si la livraison n'a pas été

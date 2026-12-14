@@ -533,3 +533,10 @@ Base : migration `Version20261214090000` (tables `workshop`, `workshop_waitlist`
 - Les frais de retour sont à la charge du client : à indiquer dans les CGV, avec le délai de 14 jours et les exclusions.
 
 Base : migration `Version20261214140000` (table `return_request`, colonne `shop_order.delivered_at`). Tests : `tests/Integration/ReturnTest.php`.
+
+### Article abîmé ou non conforme
+
+- Dans « Mon compte », le client choisit « Retourner des articles » (rétractation, 14 jours) ou « Signaler un article abîmé » (30 jours après la livraison, ou 37 jours après l'envoi, **tous** les articles, personnalisés compris).
+- Pour un dommage, la description est obligatoire ; jusqu'à 3 photos (JPEG, PNG ou WebP, 8 Mo chacune), réduites et nettoyées de leurs données GPS si l'optimisation d'image est disponible, puis rangées dans `public/uploads/returns/` sous un nom aléatoire.
+- Back-office, page Retours : badge « Article abîmé », vignettes des photos (clic pour agrandir), et trois choix : **Rembourser sans retour** (remboursement immédiat, pas de remise en vente), **Demander le retour** (même circuit qu'une rétractation) ou **Refuser**.
+- Au-delà de 30 jours, le client passe par le formulaire de contact : la garantie légale de conformité (2 ans) s'applique toujours.

@@ -8,6 +8,7 @@ use App\Entity\ReturnRequest;
 use App\Repository\ReturnRequestRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 // Droit de rétractation : le client demande le retour d'articles depuis « Mon compte » (14 jours après la livraison),
@@ -23,20 +24,27 @@ final class ReturnService
         private readonly StockService $stock,
         private readonly AppMailer $mailer,
         private readonly SiteContent $content,
+        private readonly ImageOptimizer $optimizer,
         #[Autowire('%env(CONTACT_EMAIL)%')] private readonly string $shopEmail,
+        #[Autowire('%env(API_PUBLIC_URL)%')] private readonly string $apiUrl,
+        #[Autowire('%kernel.project_dir%/public/uploads/returns')] private readonly string $dir,
     ) {
     }
 
+    private const MAX_PHOTOS = 3;
+    private const MAX_BYTES = 8 * 1024 * 1024;
+    private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
     /**
-     * Ce que le client peut encore retourner : null si la commande n'ouvre pas droit à rétractation (ou plus),
-     * sinon { until, lines: [{ index, name, qty }] } (quantités déjà remboursées ou déjà demandées déduites).
+     * Ce que le client peut encore signaler, ou null si rien :
+     * { until, lines } pour la rétractation (14 jours, articles non personnalisés) et
+     * { damageUntil, damageLines } pour un article abîmé (30 jours, tous les articles). Quantités déjà remboursées ou demandées déduites.
      */
     public function returnable(Order $order, ?\DateTimeImmutable $now = null): ?array
     {
-        $deadline = $order->getWithdrawalDeadline();
-        if ($order->isWorkshop() || $order->getPaidAt() === null || $order->getRefundedAt() !== null || $deadline === null
-            || !\in_array($order->getStatus(), [OrderStatus::Shipped, OrderStatus::Delivered], true)
-            || ($now ?? new \DateTimeImmutable()) > $deadline) {
+        $now ??= new \DateTimeImmutable();
+        if ($order->isWorkshop() || $order->getPaidAt() === null || $order->getRefundedAt() !== null
+            || !\in_array($order->getStatus(), [OrderStatus::Shipped, OrderStatus::Delivered], true)) {
             return null;
         }
         $taken = $order->getRefundedQtyByIndex();
@@ -47,28 +55,52 @@ final class ReturnService
                 }
             }
         }
+        $withdrawal = $order->getWithdrawalDeadline();
+        $damage = $order->getDamageDeadline();
         $lines = [];
+        $damageLines = [];
         foreach ($order->getItems() as $index => $item) {
             $left = (int) $item['qty'] - ($taken[$index] ?? 0);
-            if ($left > 0 && !Order::isPersonalized($item)) {
-                $lines[] = ['index' => $index, 'name' => (string) $item['name'], 'qty' => $left];
+            if ($left <= 0) {
+                continue;
+            }
+            $line = ['index' => $index, 'name' => (string) $item['name'], 'qty' => $left];
+            if ($withdrawal !== null && $now <= $withdrawal && !Order::isPersonalized($item)) {
+                $lines[] = $line;
+            }
+            if ($damage !== null && $now <= $damage) {
+                $damageLines[] = $line;
             }
         }
+        if ($lines === [] && $damageLines === []) {
+            return null;
+        }
 
-        return $lines === [] ? null : ['until' => $deadline->format(\DATE_ATOM), 'lines' => $lines];
+        return [
+            'until' => $lines === [] ? null : $withdrawal->format(\DATE_ATOM), 'lines' => $lines,
+            'damageUntil' => $damageLines === [] ? null : $damage->format(\DATE_ATOM), 'damageLines' => $damageLines,
+        ];
     }
 
-    /** Demande du client : { items: [{ index, qty }], reason } */
-    public function request(Order $order, array $d, string $lang): ReturnRequest
+    /**
+     * Demande du client : { kind: withdrawal | damage, items: [{ index, qty }], reason } + photos (article abîmé, 3 au maximum).
+     *
+     * @param UploadedFile[] $photos
+     */
+    public function request(Order $order, array $d, string $lang, array $photos = []): ReturnRequest
     {
         $en = $lang === 'en';
+        $kind = ($d['kind'] ?? null) === ReturnRequest::DAMAGE ? ReturnRequest::DAMAGE : ReturnRequest::WITHDRAWAL;
         $returnable = $this->returnable($order);
-        if ($returnable === null) {
-            throw new ConflictHttpException($en
-                ? 'This order can no longer be returned online (the '.Order::WITHDRAWAL_DAYS.'-day period has ended, or the items are not eligible). Please contact us.'
-                : 'Cette commande ne peut plus être retournée en ligne (délai de '.Order::WITHDRAWAL_DAYS.' jours dépassé, ou articles non concernés). Contactez-nous.');
+        $eligible = $returnable === null ? [] : ($kind === ReturnRequest::DAMAGE ? $returnable['damageLines'] : $returnable['lines']);
+        if ($eligible === []) {
+            throw new ConflictHttpException($kind === ReturnRequest::DAMAGE
+                ? ($en ? 'The '.Order::DAMAGE_REPORT_DAYS.'-day period to report a damaged item online has ended. Please contact us.'
+                    : 'Le délai de '.Order::DAMAGE_REPORT_DAYS.' jours pour signaler un article abîmé en ligne est dépassé. Contactez-nous.')
+                : ($en ? 'This order can no longer be returned online (the '.Order::WITHDRAWAL_DAYS.'-day period has ended, or the items are not eligible). Please contact us.'
+                    : 'Cette commande ne peut plus être retournée en ligne (délai de '.Order::WITHDRAWAL_DAYS.' jours dépassé, ou articles non concernés). Contactez-nous.'));
         }
-        $allowed = array_column($returnable['lines'], 'qty', 'index');
+        $allowed = array_column($eligible, 'qty', 'index');
         $lines = $order->getItems();
         $items = [];
         $errors = [];
@@ -85,22 +117,94 @@ final class ReturnService
             $items[] = ['index' => $index, 'qty' => $qty, 'name' => (string) $lines[$index]['name']];
         }
         if ($errors === [] && $items === []) {
-            $errors['items'] = $en ? 'Choose at least one item to return.' : 'Choisissez au moins un article à retourner.';
+            $errors['items'] = $en ? 'Choose at least one item.' : 'Choisissez au moins un article.';
         }
         $reason = trim((string) ($d['reason'] ?? ''));
         if (mb_strlen($reason) > 1000) {
             $errors['reason'] = $en ? '1,000 characters at most.' : '1 000 caractères au maximum.';
+        } elseif ($kind === ReturnRequest::DAMAGE && $reason === '') {
+            $errors['reason'] = $en ? 'Please describe the damage.' : 'Décrivez le dommage constaté.';
+        }
+        if ($kind === ReturnRequest::WITHDRAWAL) {
+            $photos = []; // rétractation : aucune justification à fournir
+        }
+        $photoError = $this->checkPhotos($photos, $en);
+        if ($photoError !== null) {
+            $errors['photos'] = $photoError;
         }
         if ($errors !== []) {
             throw new ValidationFailedException($errors);
         }
 
-        $request = new ReturnRequest($order, $items, $reason);
+        $request = new ReturnRequest($order, $items, $reason, $kind, $this->storePhotos($photos));
         $this->em->persist($request);
         $this->em->flush();
         $this->mailer->sendReturnRequested($request, $this->shopEmail);
 
         return $request;
+    }
+
+    /**
+     * Article abîmé, dommage évident sur les photos : remboursement tout de suite, sans retour du colis
+     * (renvoyer des morceaux de galet ne sert à personne). Les pièces ne sont pas remises en vente.
+     */
+    public function refundWithoutReturn(ReturnRequest $r, ?string $note, float|int|string $other = 0): void
+    {
+        $this->open($r);
+        $r->decide(ReturnRequest::ACCEPTED, $note);
+        $this->em->flush();
+        $this->refund($r, false, $other);
+    }
+
+    private function checkPhotos(array $files, bool $en): ?string
+    {
+        if (\count($files) > self::MAX_PHOTOS) {
+            return $en ? 'Three photos at most.' : 'Trois photos au maximum.';
+        }
+        foreach ($files as $file) {
+            if (!$file instanceof UploadedFile || !$file->isValid()) {
+                return $en ? 'A photo could not be sent. Try a lighter file.' : 'Une photo n’a pas pu être envoyée. Réessayez avec un fichier plus léger.';
+            }
+            if ($file->getSize() > self::MAX_BYTES) {
+                return $en ? 'A photo is larger than 8 MB.' : 'Une photo dépasse 8 Mo.';
+            }
+            if (!isset(self::TYPES[(string) $file->getMimeType()])) {
+                return $en ? 'Accepted formats: JPEG, PNG or WebP.' : 'Formats acceptés : JPEG, PNG ou WebP.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Photos réenregistrées et réduites quand l'optimisation d'image est disponible (ce qui retire aussi les données de
+     * localisation GPS), sinon copiées telles quelles. Noms aléatoires : adresses impossibles à deviner.
+     *
+     * @param UploadedFile[] $files
+     * @return string[]
+     */
+    private function storePhotos(array $files): array
+    {
+        if ($files !== [] && !is_dir($this->dir)) {
+            @mkdir($this->dir, 0775, true);
+        }
+        $base = rtrim($this->apiUrl, '/').'/uploads/returns/';
+        $urls = [];
+        foreach ($files as $file) {
+            $ext = self::TYPES[(string) $file->getMimeType()] ?? 'jpg';
+            if ($this->optimizer->isAvailable()) {
+                try {
+                    $urls[] = $base.$this->optimizer->process($file->getPathname(), $this->dir, false)['name'];
+                    continue;
+                } catch (\Throwable) {
+                }
+            }
+            $name = bin2hex(random_bytes(16)).'.'.$ext;
+            $file->move($this->dir, $name);
+            $urls[] = $base.$name;
+        }
+
+        return $urls;
     }
 
     /** Acceptée : le client reçoit l'adresse de retour (adresse légale du back-office) et le message éventuel */
@@ -136,7 +240,7 @@ final class ReturnService
         $before = \count($order->getRefunds());
         $this->payments->refund($order, [
             'items' => array_map(static fn (array $i) => ['index' => $i['index'], 'qty' => $i['qty']], $r->getItems()),
-            'other' => $other, 'reason' => 'Rétractation', 'restock' => $restock,
+            'other' => $other, 'reason' => $r->isDamage() ? 'Article abîmé' : 'Rétractation', 'restock' => $restock,
         ]);
         $refunds = $order->getRefunds();
         $r->markRefunded(\count($refunds) > $before ? (int) end($refunds)['id'] : 0);

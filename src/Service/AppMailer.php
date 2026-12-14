@@ -184,24 +184,36 @@ final class AppMailer
         $en = $lang === 'en';
         $ref = $order->getReference();
         $list = $this->returnLines($r, $lang);
+        $damage = $r->isDamage();
+        $title = $damage ? ($en ? 'Damaged item report received' : 'Signalement bien reçu') : ($en ? 'Return request received' : 'Demande de retour bien reçue');
+        $what = $damage ? ($en ? 'your report of a damaged item' : 'votre signalement d’article abîmé') : ($en ? 'your return request' : 'votre demande de retour');
+        $next = $damage
+            ? ($en ? 'We will look at it and reply within 2 working days. Please keep the item and its packaging until then.'
+                : 'Nous l’examinons et vous répondons sous 48 h ouvrées. Conservez l’article et son emballage d’ici là.')
+            : ($en ? 'We will reply within 2 working days with the return address. Please do not send anything before that.'
+                : 'Nous vous répondons sous 48 h ouvrées avec l’adresse de retour. Merci de ne rien envoyer avant.');
 
-        $html = $this->layout($en ? 'Return request received' : 'Demande de retour bien reçue',
-            '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', we have received your return request for order <strong>'.$ref.'</strong>:'
-                : 'Bonjour '.$this->e($order->getCustomerName()).', nous avons bien reçu votre demande de retour pour la commande <strong>'.$ref.'</strong> :').'</p>'
-            .$list['html']
-            .'<p>'.($en ? 'We will reply within 2 working days with the return address. Please do not send anything before that.'
-                : 'Nous vous répondons sous 48 h ouvrées avec l’adresse de retour. Merci de ne rien envoyer avant.').'</p>');
-        $text = ($en ? "Hello {$order->getCustomerName()},\n\nWe have received your return request for order $ref:\n" : "Bonjour {$order->getCustomerName()},\n\nNous avons bien reçu votre demande de retour pour la commande $ref :\n")
-            .$list['text']."\n".($en ? "We will reply within 2 working days with the return address. Please do not send anything before that.\n" : "Nous vous répondons sous 48 h ouvrées avec l'adresse de retour. Merci de ne rien envoyer avant.\n");
-        $ok = $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Return request – order ' : 'Demande de retour – commande ').$ref, $text, $html);
+        $html = $this->layout($title,
+            '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', we have received '.$what.' for order <strong>'.$ref.'</strong>:'
+                : 'Bonjour '.$this->e($order->getCustomerName()).', nous avons bien reçu '.$what.' pour la commande <strong>'.$ref.'</strong> :').'</p>'
+            .$list['html'].'<p>'.$this->e($next).'</p>');
+        $text = ($en ? "Hello {$order->getCustomerName()},\n\nWe have received $what for order $ref:\n" : "Bonjour {$order->getCustomerName()},\n\nNous avons bien reçu $what pour la commande $ref :\n")
+            .$list['text']."\n$next\n";
+        $subject = $damage ? ($en ? 'Damaged item – order ' : 'Article abîmé – commande ') : ($en ? 'Return request – order ' : 'Demande de retour – commande ');
+        $ok = $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject.$ref, $text, $html);
 
         $shop = $this->returnLines($r, 'fr');
-        $this->send($shopEmail, 'Les galets d’Ambre', '[Retour demandé] '.$ref.' – '.$order->getCustomerName(),
-            "Demande de retour (rétractation) pour la commande $ref ({$order->getCustomerName()} <{$order->getCustomerEmail()}>) :\n".$shop['text']
-                .($r->getReason() ? "\nMotif : {$r->getReason()}\n" : '')."\nÀ accepter ou refuser dans le back-office, page Retours.\n",
-            $this->layout('Retour demandé : '.$ref, '<p><strong>'.$this->e($order->getCustomerName()).'</strong> &lt;'.$this->e($order->getCustomerEmail()).'&gt; souhaite retourner :</p>'
-                .$shop['html'].($r->getReason() ? '<p><strong>Motif :</strong> '.$this->e($r->getReason()).'</p>' : '')
-                .'<p>À accepter ou refuser dans le back-office, page Retours.</p>'),
+        $photos = $r->getPhotos();
+        $photosHtml = $photos === [] ? '' : '<p><strong>Photos :</strong> '.implode(' ', array_map(fn (string $u, int $k) => '<a href="'.$this->e($u).'">Photo '.($k + 1).'</a>', $photos, array_keys($photos))).'</p>';
+        $this->send($shopEmail, 'Les galets d’Ambre', ($damage ? '[Article abîmé] ' : '[Retour demandé] ').$ref.' – '.$order->getCustomerName(),
+            ($damage ? "Article abîmé signalé" : "Demande de retour (rétractation)")." pour la commande $ref ({$order->getCustomerName()} <{$order->getCustomerEmail()}>) :\n".$shop['text']
+                .($r->getReason() ? "\n".($damage ? 'Description' : 'Motif')." : {$r->getReason()}\n" : '')
+                .($photos === [] ? '' : "\nPhotos :\n".implode("\n", $photos)."\n")
+                ."\nÀ traiter dans le back-office, page Retours.\n",
+            $this->layout(($damage ? 'Article abîmé : ' : 'Retour demandé : ').$ref, '<p><strong>'.$this->e($order->getCustomerName()).'</strong> &lt;'.$this->e($order->getCustomerEmail()).'&gt; '
+                .($damage ? 'signale un article abîmé :' : 'souhaite retourner :').'</p>'
+                .$shop['html'].($r->getReason() ? '<p><strong>'.($damage ? 'Description' : 'Motif').' :</strong> '.$this->e($r->getReason()).'</p>' : '')
+                .$photosHtml.'<p>À traiter dans le back-office, page Retours.</p>'),
             new Address($order->getCustomerEmail(), $order->getCustomerName()));
 
         return $ok;

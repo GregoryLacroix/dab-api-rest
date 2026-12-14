@@ -19,6 +19,11 @@ class ReturnRequest
     public const REFUNDED = 'remboursée';
     public const OPEN = [self::REQUESTED, self::ACCEPTED];
 
+    // Type de demande : rétractation (changement d'avis, 14 jours, sans justification)
+    // ou article abîmé / non conforme (garantie : photos, signalement sous 30 jours, remboursement possible sans retour)
+    public const WITHDRAWAL = 'withdrawal';
+    public const DAMAGE = 'damage';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -38,6 +43,13 @@ class ReturnRequest
     #[ORM\Column(length: 20)]
     private string $status = self::REQUESTED;
 
+    #[ORM\Column(length: 20, options: ['default' => 'withdrawal'])]
+    private string $kind = self::WITHDRAWAL;
+
+    /** @var list<string>|null photos du dommage (adresses impossibles à deviner, comme celles des devis) */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $photos = null;
+
     // Message de l'atelier au client (instructions de retour, motif du refus)
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $note = null;
@@ -52,8 +64,10 @@ class ReturnRequest
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $decidedAt = null;
 
-    public function __construct(Order $order, array $items, ?string $reason)
+    public function __construct(Order $order, array $items, ?string $reason, string $kind = self::WITHDRAWAL, array $photos = [])
     {
+        $this->kind = $kind === self::DAMAGE ? self::DAMAGE : self::WITHDRAWAL;
+        $this->photos = $photos === [] ? null : array_values($photos);
         $this->order = $order;
         $this->items = $items;
         $reason = $reason === null ? null : trim($reason);
@@ -66,6 +80,10 @@ class ReturnRequest
     public function getItems(): array { return $this->items; }
     public function getReason(): ?string { return $this->reason; }
     public function getStatus(): string { return $this->status; }
+    public function getKind(): string { return $this->kind; }
+    public function isDamage(): bool { return $this->kind === self::DAMAGE; }
+    /** @return list<string> */
+    public function getPhotos(): array { return $this->photos ?? []; }
     public function isOpen(): bool { return \in_array($this->status, self::OPEN, true); }
     public function getNote(): ?string { return $this->note; }
     public function getRefundId(): ?int { return $this->refundId; }
@@ -96,6 +114,8 @@ class ReturnRequest
         return [
             'id' => $this->id,
             'status' => $this->status,
+            'kind' => $this->kind,
+            'photos' => $this->getPhotos(),
             'items' => $this->items,
             'reason' => $this->reason,
             'note' => $this->note,

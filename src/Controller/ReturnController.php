@@ -24,14 +24,24 @@ final class ReturnController extends ApiController
     ) {
     }
 
-    // { items: [{ index, qty }], reason } -> 201 la demande
+    // JSON { kind, items: [{ index, qty }], reason }, ou multipart/form-data (article abîmé avec photos) :
+    // kind, items (JSON), reason, photos[] (3 au maximum, 8 Mo chacune) -> 201 la demande
     #[Route('/api/account/orders/{ref}/return', name: 'api_account_return', requirements: ['ref' => 'CMD-\d+'], methods: ['POST'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     public function request(string $ref, Request $request): JsonResponse
     {
         $lang = $request->getPreferredLanguage(['fr', 'en']) === 'en' ? 'en' : 'fr';
+        $photos = [];
+        if (str_starts_with((string) $request->headers->get('Content-Type'), 'multipart/form-data')) {
+            $d = $request->request->all();
+            $d['items'] = \is_string($d['items'] ?? null) ? (json_decode($d['items'], true) ?: []) : [];
+            $raw = $request->files->get('photos');
+            $photos = array_values(array_filter(\is_array($raw) ? $raw : ($raw ? [$raw] : [])));
+        } else {
+            $d = $this->body($request);
+        }
 
-        return new JsonResponse($this->service->request($this->ownOrder($ref), $this->body($request), $lang)->toArray(), 201);
+        return new JsonResponse($this->service->request($this->ownOrder($ref), $d, $lang, $photos)->toArray(), 201);
     }
 
     // ?open=0 : demandes traitées (refusées, remboursées) ; par défaut : en cours (demandées, acceptées)
@@ -78,6 +88,19 @@ final class ReturnController extends ApiController
         $body = trim($request->getContent()) === '' ? [] : $this->body($request);
         $other = $body['other'] ?? 0;
         $this->service->refund($r, filter_var($body['restock'] ?? true, \FILTER_VALIDATE_BOOLEAN), is_numeric($other) ? $other : 0);
+
+        return new JsonResponse($r->toAdminArray());
+    }
+
+    // Article abîmé : remboursement tout de suite, sans retour du colis ; { note, other }
+    #[Route('/api/admin/returns/{id}/refund-without-return', name: 'api_admin_returns_refund_direct', requirements: ['id' => '\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function refundWithoutReturn(int $id, Request $request): JsonResponse
+    {
+        $r = $this->find($id);
+        $body = trim($request->getContent()) === '' ? [] : $this->body($request);
+        $other = $body['other'] ?? 0;
+        $this->service->refundWithoutReturn($r, $this->note($request), is_numeric($other) ? $other : 0);
 
         return new JsonResponse($r->toAdminArray());
     }

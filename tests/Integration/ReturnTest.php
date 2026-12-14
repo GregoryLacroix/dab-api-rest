@@ -80,9 +80,52 @@ final class ReturnTest extends KernelTestCase
         $this->order->setDeliveredAt(new \DateTimeImmutable('-15 days'));
         $this->em->flush();
 
-        self::assertNull($this->service()->returnable($this->order));
+        $returnable = $this->service()->returnable($this->order);
+        self::assertSame([], $returnable['lines'], 'rétractation terminée');
+        self::assertCount(2, $returnable['damageLines'], 'un article abîmé peut encore être signalé');
         $this->expectException(ConflictHttpException::class);
         $this->service()->request($this->order, ['items' => [['index' => 0, 'qty' => 1]]], 'fr');
+    }
+
+    public function testDamageReportIncludesPersonalizedItemsAndNeedsADescription(): void
+    {
+        self::assertSame([0, 1], array_column($this->service()->returnable($this->order)['damageLines'], 'index'));
+
+        $this->expectException(ValidationFailedException::class);
+        $this->service()->request($this->order, ['kind' => 'damage', 'items' => [['index' => 1, 'qty' => 1]], 'reason' => ''], 'fr');
+    }
+
+    public function testDamageRefundWithoutReturn(): void
+    {
+        $r = $this->service()->request($this->order, ['kind' => 'damage', 'items' => [['index' => 1, 'qty' => 1]], 'reason' => 'Galet fendu en deux'], 'fr');
+        self::assertTrue($r->isDamage());
+        self::assertSame('Article abîmé – commande '.$this->order->getReference(), self::getMailerMessage(0)?->getSubject());
+
+        $this->service()->refundWithoutReturn($r, 'Désolée !');
+        self::assertSame(ReturnRequest::REFUNDED, $r->getStatus());
+        self::assertSame(3000, $this->stripe->refunds[0]['amount']);
+    }
+
+    public function testDamageTooLate(): void
+    {
+        $this->order->setDeliveredAt(new \DateTimeImmutable('-31 days'));
+        $this->em->flush();
+
+        self::assertNull($this->service()->returnable($this->order));
+    }
+
+    public function testTooManyPhotos(): void
+    {
+        $file = static function (): \Symfony\Component\HttpFoundation\File\UploadedFile {
+            $path = tempnam(sys_get_temp_dir(), 'ret');
+            file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+
+            return new \Symfony\Component\HttpFoundation\File\UploadedFile($path, 'photo.png', 'image/png', null, true);
+        };
+
+        $this->expectException(ValidationFailedException::class);
+        $this->service()->request($this->order, ['kind' => 'damage', 'items' => [['index' => 0, 'qty' => 1]], 'reason' => 'Rayé'], 'fr',
+            [$file(), $file(), $file(), $file()]);
     }
 
     public function testNotYetShipped(): void
