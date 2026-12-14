@@ -155,6 +155,9 @@ final class OrderController extends ApiController
                 $order->setTracking($tracking['carrier'], $tracking['number'], $tracking['url']);
             }
         }
+        if ($status === OrderStatus::Delivered && $previous !== OrderStatus::Delivered) {
+            $order->setDeliveredAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC'))); // point de départ des 14 jours de rétractation
+        }
         $this->em->flush();
 
         if ($status === OrderStatus::Cancelled && \in_array($previous, [OrderStatus::Pending, OrderStatus::Paid], true)) {

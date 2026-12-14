@@ -112,6 +112,10 @@ class Order
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $shippedAt = null;
 
+    // Passage au statut « livrée » (point de départ du délai de rétractation)
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $deliveredAt = null;
+
     // Stock : vrai quand les pièces réservées par cette commande ont été remises en vente (ou n'ont jamais été réservées :
     // les commandes antérieures à la gestion du stock reçoivent « vrai » par défaut en base). Évite toute restitution en double.
     #[ORM\Column(options: ['default' => true])]
@@ -347,6 +351,33 @@ class Order
     public function getTrackingNumber(): ?string { return $this->trackingNumber; }
     public function getTrackingUrl(): ?string { return $this->trackingUrl; }
     public function getShippedAt(): ?\DateTimeImmutable { return $this->shippedAt; }
+    public function getDeliveredAt(): ?\DateTimeImmutable { return $this->deliveredAt; }
+    public function setDeliveredAt(?\DateTimeImmutable $at): static { $this->deliveredAt = $at; return $this; }
+
+    /** Droit de rétractation : 14 jours après la livraison */
+    public const WITHDRAWAL_DAYS = 14;
+
+    /**
+     * Date limite de rétractation : 14 jours après la livraison (« livrée » dans le back-office) ; si la livraison n'a pas été
+     * notée, 14 jours après l'envoi + 7 jours d'acheminement (en faveur du client). null = pas encore expédiée.
+     */
+    public function getWithdrawalDeadline(): ?\DateTimeImmutable
+    {
+        if ($this->deliveredAt !== null) {
+            return $this->deliveredAt->modify('+'.self::WITHDRAWAL_DAYS.' days');
+        }
+
+        return $this->shippedAt?->modify('+'.(self::WITHDRAWAL_DAYS + 7).' days');
+    }
+
+    /** Une ligne personnalisée (prénom, message…) est exclue du droit de rétractation (bien fabriqué selon les indications du client) */
+    public static function isPersonalized(array $item): bool
+    {
+        $custom = $item['custom'] ?? [];
+        unset($custom['summary']);
+
+        return \is_array($custom) && array_filter($custom, static fn ($v) => $v !== null && $v !== '' && $v !== []) !== [];
+    }
     public function setShippedAt(?\DateTimeImmutable $at): static { $this->shippedAt = $at; return $this; }
     public function setTracking(?string $carrier, ?string $number, ?string $url): static
     {

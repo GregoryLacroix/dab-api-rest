@@ -15,6 +15,9 @@ use App\Entity\QuoteRequest;
 use App\Repository\FavoriteRepository;
 use App\Repository\OAuthIdentityRepository;
 use App\Repository\OrderRepository;
+use App\Repository\ReturnRequestRepository;
+use App\Service\ReturnService;
+use App\Entity\ReturnRequest;
 use App\Service\ValidationFailedException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -40,6 +43,8 @@ final class AccountController extends ApiController
         private readonly OAuthIdentityRepository $identities,
         private readonly ReviewRepository $reviews,
         private readonly FavoriteRepository $favorites,
+        private readonly ReturnService $returnService,
+        private readonly ReturnRequestRepository $returns,
     ) {
     }
 
@@ -56,7 +61,11 @@ final class AccountController extends ApiController
             static fn (Order $o) => !($o->getStatus() === OrderStatus::Cancelled && $o->getPaidAt() === null && $o->getStripeSessionId() !== null),
         );
 
-        return new JsonResponse(['items' => array_map(fn (Order $o) => $o->toArray(), array_values($real))], 200, ['Cache-Control' => 'no-store']);
+        // + droit de rétractation : ce qui peut encore être retourné, et les demandes de retour déjà faites
+        return new JsonResponse(['items' => array_map(fn (Order $o) => $o->toArray() + [
+            'returnable' => $this->returnService->returnable($o),
+            'returns' => array_map(fn (ReturnRequest $r) => $r->toArray(), $this->returns->forOrder($o)),
+        ], array_values($real))], 200, ['Cache-Control' => 'no-store']);
     }
 
     // Copie de toutes les données liées à la personne (compte, commandes, messages)

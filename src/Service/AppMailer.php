@@ -174,6 +174,89 @@ final class AppMailer
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $subject, $text, $html, null, $invoicePdf);
     }
 
+    // ---- Droit de rétractation (retours) -------------------------------------------------------------------------------
+
+    /** Demande de retour : accusé de réception au client (dans sa langue) et alerte à l'atelier (en français) */
+    public function sendReturnRequested(\App\Entity\ReturnRequest $r, string $shopEmail): bool
+    {
+        $order = $r->getOrder();
+        $lang = $order->getLocale();
+        $en = $lang === 'en';
+        $ref = $order->getReference();
+        $list = $this->returnLines($r, $lang);
+
+        $html = $this->layout($en ? 'Return request received' : 'Demande de retour bien reçue',
+            '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', we have received your return request for order <strong>'.$ref.'</strong>:'
+                : 'Bonjour '.$this->e($order->getCustomerName()).', nous avons bien reçu votre demande de retour pour la commande <strong>'.$ref.'</strong> :').'</p>'
+            .$list['html']
+            .'<p>'.($en ? 'We will reply within 2 working days with the return address. Please do not send anything before that.'
+                : 'Nous vous répondons sous 48 h ouvrées avec l’adresse de retour. Merci de ne rien envoyer avant.').'</p>');
+        $text = ($en ? "Hello {$order->getCustomerName()},\n\nWe have received your return request for order $ref:\n" : "Bonjour {$order->getCustomerName()},\n\nNous avons bien reçu votre demande de retour pour la commande $ref :\n")
+            .$list['text']."\n".($en ? "We will reply within 2 working days with the return address. Please do not send anything before that.\n" : "Nous vous répondons sous 48 h ouvrées avec l'adresse de retour. Merci de ne rien envoyer avant.\n");
+        $ok = $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Return request – order ' : 'Demande de retour – commande ').$ref, $text, $html);
+
+        $shop = $this->returnLines($r, 'fr');
+        $this->send($shopEmail, 'Les galets d’Ambre', '[Retour demandé] '.$ref.' – '.$order->getCustomerName(),
+            "Demande de retour (rétractation) pour la commande $ref ({$order->getCustomerName()} <{$order->getCustomerEmail()}>) :\n".$shop['text']
+                .($r->getReason() ? "\nMotif : {$r->getReason()}\n" : '')."\nÀ accepter ou refuser dans le back-office, page Retours.\n",
+            $this->layout('Retour demandé : '.$ref, '<p><strong>'.$this->e($order->getCustomerName()).'</strong> &lt;'.$this->e($order->getCustomerEmail()).'&gt; souhaite retourner :</p>'
+                .$shop['html'].($r->getReason() ? '<p><strong>Motif :</strong> '.$this->e($r->getReason()).'</p>' : '')
+                .'<p>À accepter ou refuser dans le back-office, page Retours.</p>'),
+            new Address($order->getCustomerEmail(), $order->getCustomerName()));
+
+        return $ok;
+    }
+
+    /** Décision : acceptée (adresse de retour et instructions) ou refusée (motif) */
+    public function sendReturnDecision(\App\Entity\ReturnRequest $r, ?string $returnAddress): bool
+    {
+        $order = $r->getOrder();
+        $lang = $order->getLocale();
+        $en = $lang === 'en';
+        $ref = $order->getReference();
+        $list = $this->returnLines($r, $lang);
+        $note = $r->getNote() ? '<p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($r->getNote()).'</p>' : '';
+        $noteText = $r->getNote() ? "\n{$r->getNote()}\n" : '';
+
+        if ($r->getStatus() === \App\Entity\ReturnRequest::ACCEPTED) {
+            $address = $returnAddress === null ? '' : '<p><strong>'.($en ? 'Return address' : 'Adresse de retour').'</strong><br>'.nl2br($this->e($returnAddress)).'</p>';
+            $html = $this->layout($en ? 'Your return is accepted' : 'Votre retour est accepté',
+                '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', your return for order <strong>'.$ref.'</strong> is accepted:'
+                    : 'Bonjour '.$this->e($order->getCustomerName()).', votre retour pour la commande <strong>'.$ref.'</strong> est accepté :').'</p>'
+                .$list['html'].$note.$address
+                .'<p>'.($en ? 'Please pack the items carefully (pebbles are fragile), write your order number '.$ref.' on a note inside the parcel, and send it within 14 days. Return shipping costs are at your expense; we recommend a tracked parcel. You will be refunded as soon as we receive it.'
+                    : 'Emballez soigneusement les articles (les galets sont fragiles), glissez dans le colis un papier avec le numéro de commande '.$ref.', et envoyez-le sous 14 jours. Les frais de retour sont à votre charge ; un envoi suivi est conseillé. Vous êtes remboursé(e) dès réception.').'</p>');
+            $text = ($en ? "Hello {$order->getCustomerName()},\n\nYour return for order $ref is accepted:\n" : "Bonjour {$order->getCustomerName()},\n\nVotre retour pour la commande $ref est accepté :\n")
+                .$list['text'].$noteText.($returnAddress === null ? '' : "\n".($en ? 'Return address:' : 'Adresse de retour :')."\n$returnAddress\n")
+                ."\n".($en ? "Pack the items carefully, write $ref on a note inside the parcel and send it within 14 days (return shipping at your expense). You will be refunded as soon as we receive it.\n"
+                    : "Emballez soigneusement les articles, glissez un papier avec $ref dans le colis et envoyez-le sous 14 jours (frais de retour à votre charge). Vous êtes remboursé(e) dès réception.\n");
+
+            return $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Return accepted – order ' : 'Retour accepté – commande ').$ref, $text, $html);
+        }
+
+        $html = $this->layout($en ? 'About your return request' : 'Votre demande de retour',
+            '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', we cannot accept the return of these items from order <strong>'.$ref.'</strong>:'
+                : 'Bonjour '.$this->e($order->getCustomerName()).', nous ne pouvons pas accepter le retour de ces articles de la commande <strong>'.$ref.'</strong> :').'</p>'
+            .$list['html'].$note
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'A question? Simply reply to this e-mail.' : 'Une question ? Répondez simplement à cet e-mail.').'</p>');
+        $text = ($en ? "Hello {$order->getCustomerName()},\n\nWe cannot accept the return of these items from order $ref:\n" : "Bonjour {$order->getCustomerName()},\n\nNous ne pouvons pas accepter le retour de ces articles de la commande $ref :\n")
+            .$list['text'].$noteText;
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), ($en ? 'Your return request – order ' : 'Votre demande de retour – commande ').$ref, $text, $html);
+    }
+
+    /** @return array{html: string, text: string} */
+    private function returnLines(\App\Entity\ReturnRequest $r, string $lang): array
+    {
+        $items = $r->getOrder()->getItems();
+        $rows = array_map(fn (array $i) => (int) $i['qty'].' × '.self::itemName($items[$i['index']] ?? ['name' => $i['name']], $lang), $r->getItems());
+
+        return [
+            'html' => '<ul style="padding-left:20px">'.implode('', array_map(fn (string $x) => '<li>'.$this->e($x).'</li>', $rows)).'</ul>',
+            'text' => '- '.implode("\n- ", $rows)."\n",
+        ];
+    }
+
     /** Réservation d'atelier : rendez-vous, lieu et conditions d'annulation */
     private function workshopNote(Order $order, string $lang): string
     {

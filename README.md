@@ -524,3 +524,12 @@ Base : nouvelle colonne `shop_order.refunds` (JSON) → migration à générer a
 - Pensez à ajouter les conditions d'annulation des ateliers dans vos CGV (back-office, Contenu du site).
 
 Base : migration `Version20261214090000` (tables `workshop`, `workshop_waitlist`, colonnes `shop_order.workshop_id` et `shop_order.phone`). Tests : `tests/Integration/WorkshopTest.php`.
+
+## Droit de rétractation (retours)
+
+- **Client** (« Mon compte ») : pendant **14 jours après la livraison** (passage au statut « livrée » dans le back-office ; à défaut, 21 jours après l'envoi), bouton « Retourner des articles » : il choisit les articles et les quantités, et un motif facultatif. Il reçoit un accusé de réception ; l'atelier est prévenu par e-mail.
+- **Exclus** (article L221-28 du Code de la consommation) : les articles **personnalisés** (prénom, couleur choisie) et les **ateliers** (loisir à date fixée).
+- **Back-office**, page **Retours** : accepter (le client reçoit l'adresse de retour — celle des mentions légales — et les consignes) ou refuser (motif obligatoire) ; à la réception du colis, « rembourser » : remboursement partiel (ou total si c'est tout ce qui reste), avoir et e-mail habituels, remise en vente des pièces au choix, et frais de port aller en plus si toute la commande revient.
+- Les frais de retour sont à la charge du client : à indiquer dans les CGV, avec le délai de 14 jours et les exclusions.
+
+Base : migration `Version20261214140000` (table `return_request`, colonne `shop_order.delivered_at`). Tests : `tests/Integration/ReturnTest.php`.
