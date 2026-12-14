@@ -13,6 +13,10 @@ use Symfony\Component\HttpFoundation\Request;
 use App\Repository\ContactMessageRepository;
 use App\Repository\OrderRepository;
 use App\Repository\ProductRepository;
+use App\Repository\QuoteRequestRepository;
+use App\Repository\ReturnRequestRepository;
+use App\Repository\StockAlertRepository;
+use App\Entity\QuoteStatus;
 use App\Repository\ReviewRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
@@ -39,6 +43,21 @@ final class AdminStatsController extends ApiController
             'revenue' => Money::fromCents($orders->revenueCents()),
             'recentOrders' => array_map(fn (Order $o) => $o->toArray(), $recent),
         ]);
+    }
+
+    // Pastilles du menu du back-office, en une seule requête (rafraîchie toutes les 2 minutes)
+    #[Route('/api/admin/badges', name: 'api_admin_badges', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function badges(ContactMessageRepository $messages, ReviewRepository $reviews, ReturnRequestRepository $returns,
+        QuoteRequestRepository $quotes, StockAlertRepository $alerts): JsonResponse
+    {
+        return new JsonResponse([
+            'messages' => $messages->count(['isRead' => false]),   // messages non lus
+            'reviews' => $reviews->countPending(),                 // avis à modérer
+            'returns' => $returns->countNew(),                     // retours en attente de décision
+            'quotes' => $quotes->count(['status' => QuoteStatus::New]), // demandes de devis à traiter
+            'stockAlerts' => $alerts->countProducts(),             // produits attendus par des clients
+        ], 200, ['Cache-Control' => 'no-store']);
     }
 
     // Statistiques détaillées : ?period=7|30|90|365|all (30 par défaut)

@@ -23,6 +23,12 @@ class StockAlertRepository extends ServiceEntityRepository
         return array_map(static fn (array $r) => ['productId' => (int) $r['productId'], 'count' => (int) $r['n']], $rows);
     }
 
+    /** Nombre de produits attendus par au moins un client (pastille du back-office) */
+    public function countProducts(): int
+    {
+        return (int) $this->createQueryBuilder('a')->select('COUNT(DISTINCT a.productId)')->getQuery()->getSingleScalarResult();
+    }
+
     /** Retire une alerte de façon atomique : seul celui qui la retire envoie l'e-mail (pas de doublon). */
     public function claim(StockAlert $a): bool
     {

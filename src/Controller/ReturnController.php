@@ -54,7 +54,16 @@ final class ReturnController extends ApiController
         return new JsonResponse([
             'data' => array_map(fn (ReturnRequest $r) => $r->toAdminArray(), $this->returns->forAdmin($open)),
             'openCount' => $this->returns->countOpen(),
+            'newCount' => $this->returns->countNew(),
         ]);
+    }
+
+    // Pastille du menu : nombre de demandes en attente de décision -> { new }
+    #[Route('/api/admin/returns/count', name: 'api_admin_returns_count', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function count(): JsonResponse
+    {
+        return new JsonResponse(['new' => $this->returns->countNew()], 200, ['Cache-Control' => 'no-store']);
     }
 
     // { note } : message au client (instructions) ; l'adresse de retour (mentions légales) est ajoutée à l'e-mail

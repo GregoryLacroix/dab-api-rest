@@ -54,6 +54,7 @@ final class ReturnTest extends KernelTestCase
     {
         $r = $this->service()->request($this->order, ['items' => [['index' => 0, 'qty' => 1]], 'reason' => 'Couleur différente de la photo'], 'fr');
         self::assertSame(ReturnRequest::REQUESTED, $r->getStatus());
+        self::assertSame(1, $this->em->getRepository(ReturnRequest::class)->countNew());
         self::assertEmailCount(2); // accusé de réception au client + alerte à l'atelier
         self::assertSame(1, $this->service()->returnable($this->order)['lines'][0]['qty'], 'la quantité demandée n’est plus proposée');
 

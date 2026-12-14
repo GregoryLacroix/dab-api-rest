@@ -29,6 +29,12 @@ class ReturnRequestRepository extends ServiceEntityRepository
             ->orderBy('r.id', $open ? 'ASC' : 'DESC')->setMaxResults(200)->getQuery()->getResult();
     }
 
+    /** Demandes en attente de décision (pastille du back-office) */
+    public function countNew(): int
+    {
+        return $this->count(['status' => ReturnRequest::REQUESTED]);
+    }
+
     public function countOpen(): int
     {
         return (int) $this->createQueryBuilder('r')->select('COUNT(r.id)')->where('r.status IN (:s)')
