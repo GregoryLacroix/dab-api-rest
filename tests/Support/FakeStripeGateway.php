@@ -3,6 +3,7 @@
 namespace App\Tests\Support;
 
 use App\Entity\Order;
+use App\Entity\QuoteRequest;
 use App\Service\StripeGateway;
 
 // Passerelle Stripe de test : note les remboursements demandés au lieu d'appeler Stripe.
@@ -25,6 +26,16 @@ final class FakeStripeGateway extends StripeGateway
         $this->checkouts[] = $order->getReference();
 
         return ['id' => 'cs_fake_'.$order->getId(), 'url' => 'https://checkout.stripe.test/'.$order->getReference()];
+    }
+
+    /** @var list<array{quote: string, cents: int, part: string}> pages de paiement de devis « créées » */
+    public array $quoteCheckouts = [];
+
+    public function createQuoteDeposit(QuoteRequest $quote, int $cents, string $part = 'deposit'): array
+    {
+        $this->quoteCheckouts[] = ['quote' => $quote->getReference(), 'cents' => $cents, 'part' => $part];
+
+        return ['id' => 'cs_fake_'.$part.'_'.$quote->getId(), 'url' => 'https://checkout.stripe.test/'.$quote->getReference()];
     }
 
     public function refund(Order $order, ?int $amountCents = null, ?int $refundId = null): string

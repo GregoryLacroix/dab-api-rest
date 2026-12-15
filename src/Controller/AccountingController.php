@@ -4,6 +4,8 @@ namespace App\Controller;
 
 use App\Entity\Order;
 use App\Repository\OrderRepository;
+use App\Repository\QuoteRequestRepository;
+use App\Service\InvoiceService;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,13 +15,13 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 // Export comptable : un fichier CSV (ouvrable dans Excel / LibreOffice) des ventes et des avoirs d'un mois.
 final class AccountingController extends ApiController
 {
-    private const HEADERS = ['Date', 'Type', 'N° pièce', 'Commande', 'Client', 'Pays de livraison', 'Articles', 'Remise lot', 'Code promo', 'Carte cadeau',
+    private const HEADERS = ['Date', 'Type', 'N° pièce', 'Commande / devis', 'Client', 'Pays', 'Articles', 'Remise lot', 'Code promo', 'Carte cadeau',
         'Emballage cadeau', 'Livraison', 'Total TTC', 'Paiement'];
 
     // ?month=2026-11 (le mois précédent par défaut). Dates et mois en heure de Paris.
     #[Route('/api/admin/accounting.csv', name: 'api_admin_accounting', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function export(Request $request, OrderRepository $orders): Response
+    public function export(Request $request, OrderRepository $orders, QuoteRequestRepository $quotes, InvoiceService $invoices): Response
     {
         $paris = new \DateTimeZone('Europe/Paris');
         $month = (string) $request->query->get('month', (new \DateTimeImmutable('first day of last month', $paris))->format('Y-m'));
@@ -46,6 +48,21 @@ final class AccountingController extends ApiController
                 $rows[] = [$o->getRefundedAt(), $o->getPartialRefundedCents() > 0
                     ? $this->balanceLine($o, $paris) // solde après remboursements partiels : seul le total a un sens
                     : $this->line($o, -1, 'Avoir', $o->getCreditNoteNumber(), $o->getRefundedAt(), $paris)];
+            }
+        }
+        // Fresques sur devis : facture d'acompte et facture de solde (montant encaissé dans « Articles » et « Total TTC »)
+        foreach ($quotes->paidBetween($from, $to) as $q) {
+            foreach ([InvoiceService::QUOTE_DEPOSIT => $q->getDepositPaidAt(), InvoiceService::QUOTE_BALANCE => $q->getBalancePaidAt()] as $kind => $at) {
+                if ($at === null || $at < $from || $at >= $to) {
+                    continue;
+                }
+                $deposit = $kind === InvoiceService::QUOTE_DEPOSIT;
+                $cents = $deposit ? $q->paidDepositCents() : (int) $q->balanceCents();
+                $rows[] = [$at, [
+                    $at->setTimezone($paris)->format('d/m/Y'), $deposit ? 'Facture d’acompte (fresque)' : 'Facture de solde (fresque)',
+                    $invoices->ensureQuoteNumber($q, $deposit ? InvoiceService::QUOTE_DEPOSIT : InvoiceService::QUOTE_BALANCE), $q->getReference(), $q->getName(),
+                    (string) ($q->getBillingAddress()['country'] ?? ''), $this->eur($cents), '', '', '', '', '', $this->eur($cents), 'Carte (Stripe)',
+                ]];
             }
         }
         usort($rows, static fn (array $a, array $b) => $a[0] <=> $b[0]);

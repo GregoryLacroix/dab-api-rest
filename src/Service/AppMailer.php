@@ -473,29 +473,95 @@ final class AppMailer
         return $this->send($q->getEmail(), $q->getName(), ($en ? 'Your quote ' : 'Votre devis ').$ref, $text, $html);
     }
 
-    /** Acompte reçu : confirmation au client (dans sa langue) et alerte à la boutique (en français). */
-    public function sendDepositReceived(QuoteRequest $q, string $shopEmail): bool
+    /** Acompte reçu : confirmation au client (dans sa langue, facture d'acompte jointe) et alerte à la boutique (en français). */
+    public function sendDepositReceived(QuoteRequest $q, string $shopEmail, ?array $invoicePdf = null): bool
     {
         $lang = $q->getLang();
         $ref = $q->getReference();
         $deposit = $this->eur(($q->depositCents() ?? 0) / 100, $lang);
+        $attached = $invoicePdf !== null;
         if ($lang === 'en') {
             $html = $this->layout('Deposit received, thank you!',
                 '<p>Hello '.$this->e($q->getName()).', I have received your deposit of <strong>'.$deposit.'</strong> for the mural <strong>'.$ref.'</strong>. Your project is booked.</p>'
-                .'<p>I will write to you very soon to agree on the details and the date together.</p>');
-            $ok = $this->send($q->getEmail(), $q->getName(), 'Deposit received – '.$ref, "Hello {$q->getName()},\n\nI have received your deposit of $deposit for the mural $ref. Your project is booked: I will write to you very soon to agree on the details and the date.\n", $html);
+                .'<p>I will write to you very soon to agree on the details and the date together.</p>'
+                .($attached ? '<p style="font-size:13px;color:#6b5f50">Your deposit invoice is attached (French invoice with English labels).</p>' : ''));
+            $ok = $this->send($q->getEmail(), $q->getName(), 'Deposit received – '.$ref, "Hello {$q->getName()},\n\nI have received your deposit of $deposit for the mural $ref. Your project is booked: I will write to you very soon to agree on the details and the date.\n"
+                .($attached ? "\nYour deposit invoice is attached.\n" : ''), $html, null, $invoicePdf);
         } else {
             $html = $this->layout('Acompte reçu, merci !',
                 '<p>Bonjour '.$this->e($q->getName()).', j’ai bien reçu votre acompte de <strong>'.$deposit.'</strong> pour la fresque <strong>'.$ref.'</strong>. Votre projet est réservé.</p>'
-                .'<p>Je vous écris très vite pour convenir ensemble des détails et de la date.</p>');
-            $ok = $this->send($q->getEmail(), $q->getName(), 'Acompte reçu – '.$ref, "Bonjour {$q->getName()},\n\nJ'ai bien reçu votre acompte de $deposit pour la fresque $ref. Votre projet est réservé : je vous écris très vite pour convenir des détails et de la date.\n", $html);
+                .'<p>Je vous écris très vite pour convenir ensemble des détails et de la date.</p>'
+                .($attached ? '<p style="font-size:13px;color:#6b5f50">Vous trouverez votre facture d’acompte en pièce jointe.</p>' : ''));
+            $ok = $this->send($q->getEmail(), $q->getName(), 'Acompte reçu – '.$ref, "Bonjour {$q->getName()},\n\nJ'ai bien reçu votre acompte de $deposit pour la fresque $ref. Votre projet est réservé : je vous écris très vite pour convenir des détails et de la date.\n"
+                .($attached ? "\nVotre facture d'acompte est en pièce jointe.\n" : ''), $html, null, $invoicePdf);
         }
 
         $shopDeposit = $this->eur(($q->depositCents() ?? 0) / 100);
+        $number = $q->getDepositInvoiceNumber();
         $this->send($shopEmail, 'Les galets d’Ambre', '[Acompte payé] '.$ref.' – '.$shopDeposit,
-            "Acompte de $shopDeposit reçu pour le devis $ref ({$q->getName()} <{$q->getEmail()}>).\n",
-            $this->layout('Acompte payé : '.$ref, '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt; a réglé l’acompte de <strong>'.$shopDeposit.'</strong>.</p>'),
-            new Address($q->getEmail(), $q->getName()));
+            "Acompte de $shopDeposit reçu pour le devis $ref ({$q->getName()} <{$q->getEmail()}>).\n".($number ? "Facture d'acompte $number envoyée au client (copie jointe).\n" : ''),
+            $this->layout('Acompte payé : '.$ref, '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt; a réglé l’acompte de <strong>'.$shopDeposit.'</strong>.</p>'
+                .($number ? '<p>Facture d’acompte <strong>'.$number.'</strong> envoyée au client (copie jointe).</p>' : '')),
+            new Address($q->getEmail(), $q->getName()), $invoicePdf);
+
+        return $ok;
+    }
+
+    /** Fresque terminée : lien pour régler le solde en ligne (relance possible avec le même e-mail). */
+    public function sendBalanceRequest(QuoteRequest $q, ?string $message = null): bool
+    {
+        $lang = $q->getLang();
+        $en = $lang === 'en';
+        $ref = $q->getReference();
+        $balance = $this->eur(($q->balanceCents() ?? 0) / 100, $lang);
+        $total = $this->eur(($q->getAmountCents() ?? 0) / 100, $lang);
+        $deposit = $q->paidDepositCents() > 0 ? $this->eur($q->paidDepositCents() / 100, $lang) : null;
+        $url = $this->siteUrl($lang, '/devis/', '/en/quote/').$q->getPayToken();
+        $message = $message !== null && trim($message) !== '' ? trim($message) : null;
+
+        $html = $this->layout($en ? 'Your mural is finished!' : 'Votre fresque est terminée !',
+            '<p>'.($en ? 'Hello '.$this->e($q->getName()).', thank you for your trust: your mural <strong>'.$ref.'</strong> is finished.'
+                : 'Bonjour '.$this->e($q->getName()).', merci pour votre confiance : votre fresque <strong>'.$ref.'</strong> est terminée.').'</p>'
+            .($message !== null ? '<p style="white-space:pre-wrap;border-left:3px solid #e6d9c3;padding-left:12px">'.$this->e($message).'</p>' : '')
+            .'<p>'.($en ? 'Total price: '.$total.($deposit !== null ? ', deposit already paid: '.$deposit : '').'. <strong>Balance to pay: '.$balance.'</strong>.'
+                : 'Prix total : '.$total.($deposit !== null ? ', acompte déjà réglé : '.$deposit : '').'. <strong>Solde à régler : '.$balance.'</strong>.').'</p>'
+            .$this->button($url, $en ? 'Pay the balance online' : 'Régler le solde en ligne')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Your invoice will be sent to you as soon as the payment is received. A question? Simply reply to this e-mail.'
+                : 'Votre facture vous sera envoyée dès réception du paiement. Une question ? Répondez simplement à cet e-mail.').'</p>');
+        $text = ($en
+            ? "Hello {$q->getName()},\n\nYour mural $ref is finished, thank you for your trust!\n".($message !== null ? "\n$message\n" : '')
+                ."\nTotal price: $total".($deposit !== null ? ", deposit already paid: $deposit" : '').".\nBalance to pay: $balance\n\nPay online: $url\n"
+            : "Bonjour {$q->getName()},\n\nVotre fresque $ref est terminée, merci pour votre confiance !\n".($message !== null ? "\n$message\n" : '')
+                ."\nPrix total : $total".($deposit !== null ? ", acompte déjà réglé : $deposit" : '').".\nSolde à régler : $balance\n\nRégler en ligne : $url\n");
+
+        return $this->send($q->getEmail(), $q->getName(), ($en ? 'Balance of your mural ' : 'Solde de votre fresque ').$ref, $text, $html);
+    }
+
+    /** Solde reçu : remerciement au client avec la facture de solde, et alerte à la boutique. */
+    public function sendBalanceReceived(QuoteRequest $q, string $shopEmail, ?array $invoicePdf = null): bool
+    {
+        $lang = $q->getLang();
+        $en = $lang === 'en';
+        $ref = $q->getReference();
+        $balance = $this->eur(($q->balanceCents() ?? 0) / 100, $lang);
+        $attached = $invoicePdf !== null;
+
+        $html = $this->layout($en ? 'Payment received, thank you!' : 'Paiement reçu, merci !',
+            '<p>'.($en ? 'Hello '.$this->e($q->getName()).', I have received the balance of <strong>'.$balance.'</strong> for the mural <strong>'.$ref.'</strong>. Thank you so much, I hope it will bring you joy for a long time!'
+                : 'Bonjour '.$this->e($q->getName()).', j’ai bien reçu le solde de <strong>'.$balance.'</strong> pour la fresque <strong>'.$ref.'</strong>. Merci infiniment, j’espère qu’elle vous apportera de la joie longtemps !').'</p>'
+            .($attached ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Your invoice is attached (French invoice with English labels).' : 'Vous trouverez votre facture en pièce jointe.').'</p>' : ''));
+        $text = $en
+            ? "Hello {$q->getName()},\n\nI have received the balance of $balance for the mural $ref. Thank you so much!\n".($attached ? "\nYour invoice is attached.\n" : '')
+            : "Bonjour {$q->getName()},\n\nJ'ai bien reçu le solde de $balance pour la fresque $ref. Merci infiniment !\n".($attached ? "\nVotre facture est en pièce jointe.\n" : '');
+        $ok = $this->send($q->getEmail(), $q->getName(), ($en ? 'Payment received – ' : 'Paiement reçu – ').$ref, $text, $html, null, $invoicePdf);
+
+        $shopBalance = $this->eur(($q->balanceCents() ?? 0) / 100);
+        $number = $q->getBalanceInvoiceNumber();
+        $this->send($shopEmail, 'Les galets d’Ambre', '[Solde payé] '.$ref.' – '.$shopBalance,
+            "Solde de $shopBalance reçu pour le devis $ref ({$q->getName()} <{$q->getEmail()}>).\n".($number ? "Facture de solde $number envoyée au client (copie jointe).\n" : ''),
+            $this->layout('Solde payé : '.$ref, '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt; a réglé le solde de <strong>'.$shopBalance.'</strong>.</p>'
+                .($number ? '<p>Facture de solde <strong>'.$number.'</strong> envoyée au client (copie jointe).</p>' : '')),
+            new Address($q->getEmail(), $q->getName()), $invoicePdf);
 
         return $ok;
     }

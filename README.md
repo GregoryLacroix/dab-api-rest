@@ -127,6 +127,17 @@ Quand une commande est **remboursée en totalité** (bouton « Rembourser » du 
 - **Photos** : enregistrées dans `public/uploads/quotes/` (optimisées si l'extension GD est présente). Leurs adresses sont aléatoires (non devinables) mais publiques. **PHP** doit accepter les envois : `upload_max_filesize` ≥ 8M et `post_max_size` ≥ 32M (réglage de l'hébergeur ; avec 2M par défaut, certaines photos seront refusées).
 - **Données (RGPD)** : les demandes sans acompte sont supprimées avec leurs photos après 36 mois (`php bin/console app:purge-data`, option `--quotes-months`), incluses dans l'export du compte (même adresse e-mail) et supprimées avec le compte ; un acompte réglé est conservé (pièce comptable). La **facture d'acompte** n'est pas automatisée (Stripe envoie un reçu) : à établir selon votre comptabilité.
 
+
+### Factures d'acompte et de solde
+
+- **Acompte payé** : une facture d'acompte (même série que les factures de la boutique, `FA-2026-0001`…) est créée et jointe à l'e-mail de confirmation du client, avec une copie à l'atelier. L'adresse de facturation est demandée sur la page de paiement Stripe.
+- **Fresque terminée** : dans le back-office, page Devis, bouton « Fresque terminée : demander le solde » (petit mot facultatif). Le client reçoit un lien vers la page de son devis pour régler le solde par carte ; le bouton peut être réutilisé pour une relance.
+- **Solde payé** : la facture de solde reprend le prix total, déduit l'acompte (avec le numéro de sa facture) et est envoyée au client. Statuts : `solde demandé` puis `soldée`.
+- Le prix peut encore être ajusté après l'acompte (travaux en plus ou en moins) tant que le solde n'est pas réglé : l'acompte encaissé reste acquis, le solde est recalculé.
+- Un devis sans acompte (0 %) peut aussi être soldé en ligne : le solde est alors le prix total.
+- Les factures se téléchargent depuis le back-office et depuis la page du devis du client. Elles apparaissent dans l'export comptable (« Facture d'acompte (fresque) », « Facture de solde (fresque) »).
+- Un devis payé ne peut plus être supprimé (factures à conserver 10 ans) : archivez-le.
+
 ## Photos optimisées
 À l'envoi (back-office → fiche produit), chaque photo JPEG / PNG / WebP est **optimisée** par l'API (extension PHP **GD**, présente chez presque tous les hébergeurs ; sans elle, la photo est conservée telle quelle) : orientation corrigée, métadonnées (dont la position GPS) supprimées, image principale réduite à 1600 px au format **WebP**, versions 480 / 800 / 1200 px (`<nom>-480.webp`…) et une version JPEG `<nom>-share.jpg` pour les aperçus de partage. Le site choisit tout seul la version la plus légère adaptée à l'écran (`srcset`). Les GIF sont conservés tels quels. Dans le navigateur, les grosses photos de téléphone sont d'abord réduites à 2400 px (envoi plus rapide ; limite de 30 Mo à l'origine, 5 Mo après réduction).
 **Photos déjà en ligne** (envoyées avant cette version, ou photos d'exemple) :

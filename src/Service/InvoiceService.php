@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\Order;
+use App\Entity\QuoteRequest;
 use App\Entity\Setting;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -327,6 +328,183 @@ final class InvoiceService
     public function creditNoteFileName(Order $order): string
     {
         return ($order->getLocale() === 'en' ? 'credit-note-' : 'avoir-').($order->getCreditNoteNumber() ?? $order->getReference()).'.pdf';
+    }
+
+    // ------------------------------------------------------------------ fresques sur devis : acompte et solde
+
+    public const QUOTE_DEPOSIT = 'deposit';
+    public const QUOTE_BALANCE = 'balance';
+
+    /** Numéro de la facture d'acompte ou de solde d'un devis, dans la même série que les factures de la boutique (FA-2026-0001…). */
+    public function ensureQuoteNumber(QuoteRequest $quote, string $kind): string
+    {
+        $balance = $kind === self::QUOTE_BALANCE;
+        $paidAt = $balance ? $quote->getBalancePaidAt() : $quote->getDepositPaidAt();
+        if ($paidAt === null) {
+            throw new \LogicException($balance ? 'Solde non réglé : pas de facture de solde.' : 'Acompte non réglé : pas de facture d’acompte.');
+        }
+        $existing = $balance ? $quote->getBalanceInvoiceNumber() : $quote->getDepositInvoiceNumber();
+        if ($existing !== null) {
+            return $existing;
+        }
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->assign('FA', 'invoice_counter_', $paidAt->format('Y'), $balance
+            ? fn (string $n) => $quote->setBalanceInvoice($n, $now)
+            : fn (string $n) => $quote->setDepositInvoice($n, $now));
+
+        return (string) ($balance ? $quote->getBalanceInvoiceNumber() : $quote->getDepositInvoiceNumber());
+    }
+
+    public function quoteFileName(QuoteRequest $quote, string $kind): string
+    {
+        $en = $quote->getLang() === 'en';
+        $number = ($kind === self::QUOTE_BALANCE ? $quote->getBalanceInvoiceNumber() : $quote->getDepositInvoiceNumber()) ?? $quote->getReference();
+
+        return ($kind === self::QUOTE_BALANCE ? ($en ? 'invoice-' : 'facture-solde-') : ($en ? 'deposit-invoice-' : 'facture-acompte-')).$number.'.pdf';
+    }
+
+    /**
+     * Facture d'acompte (au paiement de l'acompte) ou facture de solde (fresque terminée et soldée) d'un devis.
+     * La facture de solde reprend le prix total de la fresque et déduit l'acompte déjà facturé.
+     */
+    public function renderQuote(QuoteRequest $quote, string $kind): string
+    {
+        $balance = $kind === self::QUOTE_BALANCE;
+        // Facture d'acompte d'abord (numéro antérieur à celui du solde), même pour un ancien devis qui n'en avait pas encore
+        $depositNumber = $balance && $quote->getDepositPaidAt() !== null ? $this->ensureQuoteNumber($quote, self::QUOTE_DEPOSIT) : null;
+        $number = $this->ensureQuoteNumber($quote, $kind);
+        $paidAt = $balance ? $quote->getBalancePaidAt() : $quote->getDepositPaidAt();
+        $legal = $this->content->get()['legal'] ?? [];
+        $paris = new \DateTimeZone('Europe/Paris');
+        $en = $quote->getLang() === 'en';
+        $L = static fn (string $fr, string $english): string => $en ? $fr.' / '.$english : $fr;
+        $title = $balance ? $L('FACTURE DE SOLDE', 'FINAL INVOICE') : $L('FACTURE D’ACOMPTE', 'DEPOSIT INVOICE');
+
+        $pdf = new \FPDF('P', 'mm', 'A4');
+        $pdf->SetMargins(18, 18, 18);
+        $pdf->SetAutoPageBreak(true, 22);
+        $pdf->SetTitle($this->t($title.' '.$number));
+        $pdf->SetAuthor($this->t((string) (($legal['company'] ?? '') ?: 'Les galets d’Ambre')));
+        $pdf->AddPage();
+
+        // --- En-tête : vendeur à gauche, facture à droite
+        $pdf->SetFont('Helvetica', 'B', 16);
+        $pdf->SetXY(18, 18);
+        $pdf->Cell(90, 8, $this->t('Les galets d’Ambre'), 0, 0);
+        $pdf->SetFont('Helvetica', 'B', $en ? 12 : 16);
+        $pdf->Cell(0, 8, $this->t($title), 0, 1, 'R');
+        $pdf->SetFont('Helvetica', '', 9);
+        $seller = array_values(array_filter([
+            $this->field($legal, 'company').(($legal['status'] ?? '') !== '' ? ' ('.$legal['status'].')' : ''),
+            $this->field($legal, 'address'),
+            'SIRET : '.$this->field($legal, 'siret'),
+            'E-mail : '.($this->field($legal, 'email', $this->content->get()['contact']['email'] ?? '')),
+            ($legal['phone'] ?? '') !== '' ? 'Tél. : '.$legal['phone'] : null,
+        ]));
+        $y0 = $pdf->GetY() + 1;
+        $pdf->SetXY(18, $y0);
+        $pdf->MultiCell(100, 4.6, $this->t(implode("\n", $seller)), 0, 'L');
+        $sellerEnd = $pdf->GetY();
+        $pdf->SetXY(120, $y0);
+        $pdf->SetFont('Helvetica', 'B', 10);
+        $pdf->Cell(0, 5, $this->t('N° '.$number), 0, 1, 'R');
+        $pdf->SetFont('Helvetica', '', 9);
+        foreach (array_filter([
+            'Date : '.$paidAt->setTimezone($paris)->format('d/m/Y'),
+            $L('Devis', 'Quote').' : '.$quote->getReference(),
+            $depositNumber !== null ? $L('Acompte', 'Deposit').' : '.$depositNumber : null,
+        ]) as $line) {
+            $pdf->SetX(120);
+            $pdf->Cell(0, 4.6, $this->t($line), 0, 1, 'R');
+        }
+
+        // --- Client
+        $pdf->SetY(max($sellerEnd, $pdf->GetY()) + 8);
+        $pdf->SetFont('Helvetica', 'B', 9);
+        $pdf->Cell(0, 5, $this->t($L('Facturé à', 'Billed to')), 0, 1);
+        $pdf->SetFont('Helvetica', '', 10);
+        $address = $this->addressLines($quote->getBillingAddress());
+        if ($address !== [] && trim((string) ($quote->getBillingAddress()['name'] ?? '')) !== '') {
+            array_shift($address); // nom saisi chez Stripe : remplacé par celui de la demande, suivi de l'e-mail
+        }
+        $pdf->MultiCell(90, 5, $this->t(implode("\n", array_merge([$quote->getName(), $quote->getEmail()], $address))), 0, 'L');
+
+        // --- Prestation
+        $details = array_filter([
+            $L($quote->getProjectType() === 'exterieur' ? 'extérieur' : 'intérieur', $quote->getProjectType() === 'exterieur' ? 'outdoor' : 'indoor'),
+            $quote->getWidthCm() && $quote->getHeightCm() ? $quote->getWidthCm().' × '.$quote->getHeightCm().' cm' : null,
+            $quote->getLocation(),
+        ]);
+        $mural = $L('Fresque murale peinte à la main', 'Hand-painted mural').' ('.implode(', ', $details).')';
+        $amount = (int) $quote->getAmountCents();
+        $deposit = $quote->paidDepositCents();
+
+        $pdf->Ln(8);
+        $x = 18;
+        $w = $en ? ['name' => 82, 'qty' => 20, 'unit' => 36, 'total' => 36] : ['name' => 92, 'qty' => 18, 'unit' => 32, 'total' => 32];
+        $pdf->SetFont('Helvetica', 'B', $en ? 8 : 9);
+        $pdf->SetFillColor(238, 232, 220);
+        $pdf->Cell($w['name'], 7, $this->t($L('Désignation', 'Description')), 0, 0, 'L', true);
+        $pdf->Cell($w['qty'], 7, $this->t($L('Qté', 'Qty')), 0, 0, 'R', true);
+        $pdf->Cell($w['unit'], 7, $this->t($en ? 'P.U. TTC / Unit price' : 'Prix unitaire TTC'), 0, 0, 'R', true);
+        $pdf->Cell($w['total'], 7, $this->t($en ? 'Total TTC / incl. VAT' : 'Total TTC'), 0, 1, 'R', true);
+        $pdf->SetFont('Helvetica', '', 10);
+        if ($balance) {
+            $this->row($pdf, $x, $w, $mural, '1', $this->eur($amount), $this->eur($amount));
+            if ($deposit > 0) {
+                $label = $L('Acompte déjà réglé', 'Deposit already paid').($depositNumber !== null ? ' ('.$L('facture', 'invoice').' '.$depositNumber.')' : '');
+                $this->row($pdf, $x, $w, $label, '1', $this->eur(-$deposit), $this->eur(-$deposit));
+            }
+            $total = $amount - $deposit;
+        } else {
+            $label = $L('Acompte de '.$quote->getDepositPercent().' %', $quote->getDepositPercent().' % deposit').' – '.$mural
+                ."\n".$L('Montant total du devis : ', 'Total quote amount: ').$this->eur($amount).' TTC';
+            $this->row($pdf, $x, $w, $label, '1', $this->eur($deposit), $this->eur($deposit));
+            $total = $deposit;
+        }
+
+        // --- Total
+        $pdf->Ln(2);
+        $pdf->SetDrawColor(160, 150, 130);
+        $pdf->Line($x, $pdf->GetY(), $x + array_sum($w), $pdf->GetY());
+        $pdf->Ln(2);
+        $pdf->SetFont('Helvetica', 'B', 12);
+        $pdf->Cell($w['name'] + $w['qty'] + $w['unit'], 8, $this->t($balance ? $L('Solde réglé TTC (euros)', 'Balance paid incl. VAT') : $L('Acompte réglé TTC (euros)', 'Deposit paid incl. VAT')), 0, 0, 'R');
+        $pdf->Cell($w['total'], 8, $this->t($this->eur($total)), 0, 1, 'R');
+
+        // --- Mentions
+        $pdf->Ln(4);
+        $pdf->SetFont('Helvetica', '', 9);
+        $vat = trim((string) ($legal['vatNote'] ?? ''));
+        if ($vat !== '') {
+            $pdf->MultiCell(0, 4.6, $this->t($vat), 0, 'L');
+        }
+        $date = $paidAt->setTimezone($paris)->format('d/m/Y');
+        $rest = $amount - $deposit;
+        $pdf->MultiCell(0, 4.6, $this->t($balance
+            ? 'Facture acquittée : solde payé le '.$date.' par paiement en ligne sécurisé. Prix total de la fresque : '.$this->eur($amount).' TTC.'
+            : 'Facture d’acompte acquittée : payée le '.$date.' par paiement en ligne sécurisé. Le solde de '.$this->eur($rest).' TTC fera l’objet d’une facture de solde à la fin de la réalisation.'), 0, 'L');
+        if ($en) {
+            $english = $balance
+                ? 'Invoice paid: balance paid on '.$date.' by secure online payment. Total price of the mural: '.$this->eur($amount).' incl. VAT.'
+                : 'Deposit invoice paid on '.$date.' by secure online payment. The balance of '.$this->eur($rest).' incl. VAT will be invoiced when the mural is completed.';
+            if (str_contains($vat, '293 B')) {
+                $english = 'VAT not applicable (article 293 B of the French tax code). '.$english;
+            }
+            $pdf->SetFont('Helvetica', 'I', 9);
+            $pdf->MultiCell(0, 4.6, $this->t($english), 0, 'L');
+        }
+
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetY($en ? -28 : -24);
+        $pdf->SetFont('Helvetica', '', 8);
+        $pdf->SetTextColor(110, 100, 85);
+        $pdf->MultiCell(0, 4, $this->t('Les galets d’Ambre – '.$this->field($legal, 'company').' – SIRET '.$this->field($legal, 'siret')
+            ."\n".'Conservez cette facture : elle fait office de justificatif de paiement.'
+            .($en ? "\n".'Keep this invoice: it is your proof of payment.' : '')), 0, 'C');
+        $pdf->SetAutoPageBreak(true, 22);
+
+        return $pdf->Output('S');
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

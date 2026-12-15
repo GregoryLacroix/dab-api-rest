@@ -183,11 +183,13 @@ class StripeGateway
      *
      * @return array{id: string, url: string}
      */
-    public function createQuoteDeposit(QuoteRequest $quote, int $cents): array
+    public function createQuoteDeposit(QuoteRequest $quote, int $cents, string $part = 'deposit'): array
     {
         $lang = $quote->getLang() === 'en' ? 'en' : 'fr';
+        $balance = $part === 'balance';
         $page = rtrim($this->frontendUrl, '/').($lang === 'en' ? '/en/quote/' : '/devis/').$quote->getPayToken();
-        $meta = ['quote_ref' => $quote->getReference(), 'quote_id' => (string) $quote->getId()];
+        $meta = ['quote_ref' => $quote->getReference(), 'quote_id' => (string) $quote->getId(), 'quote_part' => $balance ? 'balance' : 'deposit'];
+        $name = $balance ? ($lang === 'en' ? 'Balance – mural ' : 'Solde – fresque murale ') : ($lang === 'en' ? 'Deposit – mural ' : 'Acompte – fresque murale ');
 
         $params = [
             'mode' => 'payment',
@@ -199,17 +201,19 @@ class StripeGateway
                 'price_data' => [
                     'currency' => 'eur',
                     'unit_amount' => $cents,
-                    'product_data' => ['name' => ($lang === 'en' ? 'Deposit – mural ' : 'Acompte – fresque murale ').$quote->getReference()],
+                    'product_data' => ['name' => $name.$quote->getReference()],
                 ],
             ]],
             'success_url' => $page.'?paid=1',
             'cancel_url' => $page,
             'expires_at' => time() + 31 * 60,
             'metadata' => $meta,
-            'payment_intent_data' => ['description' => 'Les galets d’Ambre – acompte '.$quote->getReference(), 'metadata' => $meta],
+            // Adresse de facturation demandée : elle figure sur les factures d'acompte et de solde
+            'billing_address_collection' => 'required',
+            'payment_intent_data' => ['description' => 'Les galets d’Ambre – '.($balance ? 'solde ' : 'acompte ').$quote->getReference(), 'metadata' => $meta],
         ];
         // Une pression en double sur le bouton dans la même minute ne crée qu'une seule page de paiement
-        $session = $this->client()->checkout->sessions->create($params, ['idempotency_key' => 'quote-'.$quote->getId().'-'.$cents.'-'.intdiv(time(), 60)]);
+        $session = $this->client()->checkout->sessions->create($params, ['idempotency_key' => 'quote-'.$quote->getId().'-'.($balance ? 'b' : 'd').'-'.$cents.'-'.intdiv(time(), 60)]);
 
         return ['id' => (string) $session->id, 'url' => (string) $session->url];
     }

@@ -114,7 +114,7 @@ final class AccountController extends ApiController
 
         $this->messages->deleteByEmail($user->getEmail());
         // Demandes de devis et leurs photos supprimées ; celles dont l'acompte est réglé sont conservées (pièce comptable, comme les commandes)
-        $this->quoteService->purge(array_values(array_filter($this->quotes->findByEmail($user->getEmail()), static fn (QuoteRequest $q) => $q->getDepositPaidAt() === null)));
+        $this->quoteService->purge(array_values(array_filter($this->quotes->findByEmail($user->getEmail()), static fn (QuoteRequest $q) => $q->getDepositPaidAt() === null && $q->getBalancePaidAt() === null)));
         $this->reviews->deleteForUser($user);
         $this->favorites->deleteForUser($user);
         $this->orders->detachUser($user);

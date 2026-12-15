@@ -8,15 +8,18 @@ use App\Entity\QuoteStatus;
 use App\Repository\QuoteRequestRepository;
 use App\Service\ApiValidator;
 use App\Service\AppMailer;
+use App\Service\InvoiceService;
 use App\Service\QuoteService;
 use App\Service\SiteContent;
 use App\Service\StripeGateway;
 use App\Service\ValidationFailedException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -37,6 +40,7 @@ final class QuoteController extends ApiController
         private readonly AppMailer $mailer,
         private readonly StripeGateway $stripe,
         private readonly SiteContent $content,
+        private readonly InvoiceService $invoices,
         #[Autowire(service: 'limiter.quote')] private readonly RateLimiterFactory $quoteLimiter,
         #[Autowire(service: 'limiter.order')] private readonly RateLimiterFactory $checkoutLimiter,
         #[Autowire('%env(CONTACT_EMAIL)%')] private readonly string $shopEmail,
@@ -93,17 +97,28 @@ final class QuoteController extends ApiController
         return new JsonResponse($quote->toPublicArray() + [
             'payable' => $quote->getStatus() === QuoteStatus::Quoted && ($quote->depositCents() ?? 0) >= StripeGateway::MIN_CENTS
                 && $quote->getDepositPaidAt() === null && $this->stripe->isEnabled(),
+            'balancePayable' => $quote->getStatus() === QuoteStatus::BalanceDue && $quote->getBalancePaidAt() === null
+                && ($quote->balanceCents() ?? 0) >= StripeGateway::MIN_CENTS && $this->stripe->isEnabled(),
         ]);
     }
 
-    // Bouton « Régler l'acompte » : renvoie l'adresse de la page de paiement Stripe
+    // Factures du devis depuis la page du client : deposit (acompte) ou balance (solde)
+    #[Route('/{token}/invoice/{kind}', name: 'api_quotes_public_invoice', requirements: ['token' => '[a-f0-9]{48}', 'kind' => 'deposit|balance'], methods: ['GET'])]
+    public function publicInvoice(string $token, string $kind, Request $request): Response
+    {
+        $this->throttle($this->checkoutLimiter, ($request->getClientIp() ?? 'unknown').'|quote');
+
+        return $this->invoicePdf($this->quotes->findOneBy(['payToken' => $token]) ?? throw new NotFoundHttpException(), $kind);
+    }
+
+    // Bouton « Régler l'acompte » ou « Régler le solde » : renvoie l'adresse de la page de paiement Stripe
     #[Route('/{token}/checkout', name: 'api_quotes_checkout', requirements: ['token' => '[a-f0-9]{48}'], methods: ['POST'])]
     public function checkout(string $token, Request $request): JsonResponse
     {
         $this->throttle($this->checkoutLimiter, ($request->getClientIp() ?? 'unknown').'|quote');
         $quote = $this->quotes->findOneBy(['payToken' => $token]) ?? throw new NotFoundHttpException();
 
-        return new JsonResponse(['checkoutUrl' => $this->service->createDepositCheckout($quote)]);
+        return new JsonResponse(['checkoutUrl' => $this->service->createCheckout($quote)]);
     }
 
     // ----------------------------------------------------------- back-office
@@ -136,6 +151,16 @@ final class QuoteController extends ApiController
         if (\array_key_exists('amount', $body) || \array_key_exists('depositPercent', $body) || \array_key_exists('quoteMessage', $body)) {
             try {
                 [$cents, $percent, $message] = $this->quoteFields($body, $quote);
+                // Acompte encaissé : son pourcentage est figé ; le prix peut encore être ajusté (travaux en plus…) tant que le solde n'est pas réglé
+                if ($quote->getDepositPaidAt() !== null) {
+                    if ($quote->getBalancePaidAt() !== null && $cents !== $quote->getAmountCents()) {
+                        throw new ValidationFailedException(['amount' => 'Le solde est réglé : le prix ne peut plus être modifié.']);
+                    }
+                    if ($cents < $quote->paidDepositCents()) {
+                        throw new ValidationFailedException(['amount' => 'Le prix ne peut pas être inférieur à l’acompte déjà réglé.']);
+                    }
+                    $percent = $quote->getDepositPercent();
+                }
                 $quote->setQuote($cents, $percent, $message);
             } catch (ValidationFailedException $e) {
                 $errors += $e->violations;
@@ -174,12 +199,40 @@ final class QuoteController extends ApiController
         return new JsonResponse($quote->toArray());
     }
 
+    // Fresque terminée : { message? } -> le client reçoit le lien pour régler le solde en ligne (renvoyable en relance)
+    #[Route('/{ref}/request-balance', name: 'api_quotes_request_balance', requirements: ['ref' => 'DEV-\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function requestBalance(string $ref, Request $request): JsonResponse
+    {
+        $quote = $this->find($ref);
+        $body = trim($request->getContent()) === '' ? [] : $this->body($request);
+        $message = \is_string($body['message'] ?? null) ? trim($body['message']) : '';
+        if (mb_strlen($message) > 2000) {
+            throw new ValidationFailedException(['message' => 'Message trop long (2000 caractères maximum).']);
+        }
+        $this->service->requestBalance($quote, $message !== '' ? $message : null);
+
+        return new JsonResponse($quote->toArray());
+    }
+
+    // Facture d'acompte (deposit) ou de solde (balance), pour le back-office
+    #[Route('/{ref}/invoice/{kind}', name: 'api_quotes_invoice', requirements: ['ref' => 'DEV-\d+', 'kind' => 'deposit|balance'], methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function invoice(string $ref, string $kind): Response
+    {
+        return $this->invoicePdf($this->find($ref), $kind);
+    }
+
     // Suppression (RGPD) : la demande et ses photos
     #[Route('/{ref}', name: 'api_quotes_delete', requirements: ['ref' => 'DEV-\d+'], methods: ['DELETE'])]
     #[IsGranted('ROLE_ADMIN')]
     public function delete(string $ref): Response
     {
-        $this->service->purge([$this->find($ref)]);
+        $quote = $this->find($ref);
+        if ($quote->getDepositPaidAt() !== null || $quote->getBalancePaidAt() !== null) {
+            throw new ConflictHttpException('Ce devis a donné lieu à un paiement et à une facture : il doit être conservé (obligation comptable de 10 ans). Archivez-le plutôt.');
+        }
+        $this->service->purge([$quote]);
 
         return new Response(status: 204);
     }
@@ -210,6 +263,22 @@ final class QuoteController extends ApiController
         }
 
         return [(int) round((float) $amount * 100), (int) $percent, $message !== '' ? $message : null];
+    }
+
+    private function invoicePdf(QuoteRequest $quote, string $kind): Response
+    {
+        $paid = $kind === InvoiceService::QUOTE_BALANCE ? $quote->getBalancePaidAt() : $quote->getDepositPaidAt();
+        if ($paid === null) {
+            throw new ConflictHttpException($kind === InvoiceService::QUOTE_BALANCE ? 'Le solde n’est pas encore réglé.' : 'Aucun acompte réglé pour ce devis.');
+        }
+        $pdf = $this->invoices->renderQuote($quote, $kind);
+
+        return new Response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $this->invoices->quoteFileName($quote, $kind)),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function find(string $ref): QuoteRequest

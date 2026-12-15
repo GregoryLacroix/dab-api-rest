@@ -97,6 +97,40 @@ class QuoteRequest
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $depositPaidAt = null;
 
+    // Montant de l'acompte réellement encaissé : le prix de la fresque peut encore être ajusté ensuite (le solde suit)
+    #[ORM\Column(nullable: true)]
+    private ?int $depositPaidCents = null;
+
+    // Adresse de facturation saisie sur la page de paiement Stripe (acompte, sinon solde) : { name, line1, line2, postalCode, city, country }
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $billingAddress = null;
+
+    // Facture d'acompte (même série que les factures de la boutique : FA-2026-0001…), émise au paiement de l'acompte
+    #[ORM\Column(length: 20, nullable: true, unique: true)]
+    private ?string $depositInvoiceNumber = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $depositInvoicedAt = null;
+
+    // --- Solde : demandé quand la fresque est terminée, réglé par Stripe Checkout, puis facture de solde
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $balanceRequestedAt = null;
+
+    #[ORM\Column(length: 255, nullable: true, unique: true)]
+    private ?string $balanceSessionId = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $balancePaymentIntentId = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $balancePaidAt = null;
+
+    #[ORM\Column(length: 20, nullable: true, unique: true)]
+    private ?string $balanceInvoiceNumber = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $balanceInvoicedAt = null;
+
     // Note interne (jamais montrée au client)
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $adminNote = null;
@@ -134,6 +168,51 @@ class QuoteRequest
     public function setDepositPaymentIntentId(?string $id): static { $this->depositPaymentIntentId = $id; return $this; }
     public function getDepositPaidAt(): ?\DateTimeImmutable { return $this->depositPaidAt; }
     public function getAdminNote(): ?string { return $this->adminNote; }
+    public function getBillingAddress(): ?array { return $this->billingAddress; }
+    public function setBillingAddress(?array $a): static { $this->billingAddress = $a; return $this; }
+    public function getDepositInvoiceNumber(): ?string { return $this->depositInvoiceNumber; }
+    public function getDepositInvoicedAt(): ?\DateTimeImmutable { return $this->depositInvoicedAt; }
+    public function setDepositInvoice(string $number, \DateTimeImmutable $at): static { $this->depositInvoiceNumber = $number; $this->depositInvoicedAt = $at; return $this; }
+    public function getBalanceRequestedAt(): ?\DateTimeImmutable { return $this->balanceRequestedAt; }
+    public function getBalanceSessionId(): ?string { return $this->balanceSessionId; }
+    public function setBalanceSessionId(?string $id): static { $this->balanceSessionId = $id; return $this; }
+    public function getBalancePaymentIntentId(): ?string { return $this->balancePaymentIntentId; }
+    public function setBalancePaymentIntentId(?string $id): static { $this->balancePaymentIntentId = $id; return $this; }
+    public function getBalancePaidAt(): ?\DateTimeImmutable { return $this->balancePaidAt; }
+    public function getBalanceInvoiceNumber(): ?string { return $this->balanceInvoiceNumber; }
+    public function getBalanceInvoicedAt(): ?\DateTimeImmutable { return $this->balanceInvoicedAt; }
+    public function setBalanceInvoice(string $number, \DateTimeImmutable $at): static { $this->balanceInvoiceNumber = $number; $this->balanceInvoicedAt = $at; return $this; }
+
+    /** Fresque terminée : le solde devient payable sur la page du devis. */
+    public function requestBalance(): static
+    {
+        $this->balanceRequestedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->status = QuoteStatus::BalanceDue;
+
+        return $this;
+    }
+
+    /** Acompte réellement encaissé (0 si le devis n'en demandait pas ou s'il n'a pas été réglé). */
+    public function paidDepositCents(): int
+    {
+        return $this->depositPaidAt === null ? 0 : ($this->depositPaidCents ?? (int) $this->depositCents());
+    }
+
+    public function setDepositPaidCents(?int $cents): static { $this->depositPaidCents = $cents; return $this; }
+
+    /** Reste à payer : montant du devis moins l'acompte encaissé (null tant qu'aucun montant n'est fixé). */
+    public function balanceCents(): ?int
+    {
+        return $this->amountCents === null ? null : max(0, $this->amountCents - $this->paidDepositCents());
+    }
+
+    /** Le solde peut-il être demandé ? Devis chiffré et envoyé, acompte réglé (ou aucun acompte), solde pas encore payé. */
+    public function canRequestBalance(): bool
+    {
+        return $this->amountCents !== null && $this->quoteSentAt !== null && $this->balancePaidAt === null
+            && ($this->depositPaidAt !== null || $this->depositCents() === 0)
+            && \in_array($this->status, [QuoteStatus::Quoted, QuoteStatus::DepositPaid, QuoteStatus::BalanceDue], true);
+    }
     public function setAdminNote(?string $note): static { $this->adminNote = $note; return $this; }
 
     /** @param string[] $photos */
@@ -201,10 +280,16 @@ class QuoteRequest
             'status' => $this->status->value,
             'amount' => $this->amountCents === null ? null : $this->amountCents / 100,
             'depositPercent' => $this->depositPercent,
-            'deposit' => $this->depositCents() === null ? null : $this->depositCents() / 100,
+            'deposit' => $this->depositPaidAt !== null ? $this->paidDepositCents() / 100 : ($this->depositCents() === null ? null : $this->depositCents() / 100),
             'quoteMessage' => $this->quoteMessage,
             'quoteSentAt' => $this->quoteSentAt?->format(\DATE_ATOM),
             'depositPaidAt' => $this->depositPaidAt?->format(\DATE_ATOM),
+            'depositInvoice' => $this->depositInvoiceNumber,
+            'balance' => $this->balanceCents() === null ? null : $this->balanceCents() / 100,
+            'balanceRequestedAt' => $this->balanceRequestedAt?->format(\DATE_ATOM),
+            'balancePaidAt' => $this->balancePaidAt?->format(\DATE_ATOM),
+            'balanceInvoice' => $this->balanceInvoiceNumber,
+            'canRequestBalance' => $this->canRequestBalance(),
             'adminNote' => $this->adminNote,
         ];
     }
@@ -222,10 +307,16 @@ class QuoteRequest
             'status' => $this->status->value,
             'amount' => $this->amountCents === null ? null : $this->amountCents / 100,
             'depositPercent' => $this->depositPercent,
-            'deposit' => $this->depositCents() === null ? null : $this->depositCents() / 100,
+            'deposit' => $this->depositPaidAt !== null ? $this->paidDepositCents() / 100 : ($this->depositCents() === null ? null : $this->depositCents() / 100),
             'message' => $this->quoteMessage,
             'depositPaid' => $this->depositPaidAt !== null,
             'depositPaidAt' => $this->depositPaidAt?->format(\DATE_ATOM),
+            'depositInvoice' => $this->depositInvoiceNumber !== null,
+            'balance' => $this->balanceCents() === null ? null : $this->balanceCents() / 100,
+            'balanceDue' => $this->status === QuoteStatus::BalanceDue && $this->balancePaidAt === null,
+            'balancePaid' => $this->balancePaidAt !== null,
+            'balancePaidAt' => $this->balancePaidAt?->format(\DATE_ATOM),
+            'balanceInvoice' => $this->balanceInvoiceNumber !== null,
             'lang' => $this->lang,
         ];
     }
