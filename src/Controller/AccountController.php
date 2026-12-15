@@ -68,6 +68,22 @@ final class AccountController extends ApiController
         ], array_values($real))], 200, ['Cache-Control' => 'no-store']);
     }
 
+    // « Mon compte » : demandes de devis de fresque faites avec la même adresse e-mail (adresse vérifiée seulement),
+    // avec le lien vers la page du devis une fois celui-ci envoyé (acompte, solde, factures)
+    #[Route('/quotes', name: 'api_account_quotes', methods: ['GET'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    public function myQuotes(): JsonResponse
+    {
+        /** @var User $user */
+        $user = $this->getUser();
+        $quotes = $user->isVerified() ? $this->quotes->findByEmail($user->getEmail()) : [];
+
+        return new JsonResponse(['items' => array_map(static fn (QuoteRequest $q) => $q->toPublicArray() + [
+            'createdAt' => $q->getCreatedAt()->format(\DATE_ATOM),
+            'token' => $q->getQuoteSentAt() !== null ? $q->getPayToken() : null,
+        ], $quotes)], 200, ['Cache-Control' => 'no-store']);
+    }
+
     // Copie de toutes les données liées à la personne (compte, commandes, messages)
     #[Route('/export', name: 'api_account_export', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
