@@ -551,3 +551,11 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Pour un dommage, la description est obligatoire ; jusqu'à 3 photos (JPEG, PNG ou WebP, 8 Mo chacune), réduites et nettoyées de leurs données GPS si l'optimisation d'image est disponible, puis rangées dans `public/uploads/returns/` sous un nom aléatoire.
 - Back-office, page Retours : badge « Article abîmé », vignettes des photos (clic pour agrandir), et trois choix : **Rembourser sans retour** (remboursement immédiat, pas de remise en vente), **Demander le retour** (même circuit qu'une rétractation) ou **Refuser**.
 - Au-delà de 30 jours, le client passe par le formulaire de contact : la garantie légale de conformité (2 ans) s'applique toujours.
+
+## Journal d'activité du back-office
+
+- Back-office, page **Journal** : chaque action réussie d'un administrateur (commande remboursée, statut changé, produit créé/modifié/supprimé, devis envoyé, solde demandé, code promo, newsletter, contenu du site, frais de livraison…) avec la date, l'administrateur, l'élément concerné, quelques précisions (nouveau statut, montant, prix) et l'adresse IP.
+- Connexions au back-office notées aussi : connexion réussie (mot de passe, double authentification ou Google/Facebook), mot de passe incorrect, code de double authentification incorrect, export comptable téléchargé.
+- Filtres par rubrique et recherche (e-mail, référence, nom de produit, IP). Rien n'est noté pour les clients ni pour les actions qui échouent ; aucun mot de passe ni texte complet n'est conservé.
+- Conservation : 12 mois (option `--activity-months` de `app:purge-data`).
+- Ajouter une action au journal : une ligne dans `ActivityLog::ACTIONS` (nom de la route => rubrique, libellé).

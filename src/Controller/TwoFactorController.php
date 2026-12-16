@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\ActivityLogger;
 use App\Service\ApiTokenService;
 use App\Service\TwoFactorService;
 use App\Service\ValidationFailedException;
@@ -24,6 +25,7 @@ final class TwoFactorController extends ApiController
         private readonly TwoFactorService $service,
         private readonly ApiTokenService $tokens,
         private readonly UserPasswordHasherInterface $hasher,
+        private readonly ActivityLogger $activity,
         #[Autowire(service: 'limiter.two_factor')] private readonly RateLimiterFactory $limiter,
     ) {
     }
@@ -99,8 +101,12 @@ final class TwoFactorController extends ApiController
         $this->throttle($this->limiter, ($request->getClientIp() ?? 'unknown').'|2fa');
 
         if (!$this->service->verifyLogin($user, \is_string($body['code'] ?? null) ? $body['code'] : '')) {
+            if ($user->isAdmin()) {
+                $this->activity->log('admin_2fa_failed', $user);
+            }
             throw new ValidationFailedException(['code' => 'Code incorrect ou expiré.']);
         }
+        $this->activity->login($user, 'password+2fa');
 
         return new JsonResponse($this->tokens->issue($user) + ['user' => $user->toArray()]);
     }

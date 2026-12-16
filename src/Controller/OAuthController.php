@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Service\ActivityLogger;
 use App\Service\ApiTokenService;
 use App\Service\EmailVerificationService;
 use App\Service\OAuthFailure;
@@ -36,6 +37,7 @@ final class OAuthController extends ApiController
         private readonly EmailVerificationService $verification,
         private readonly TwoFactorService $twoFactor,
         private readonly LoggerInterface $logger,
+        private readonly ActivityLogger $activity,
         #[Autowire(service: 'limiter.oauth')] private readonly RateLimiterFactory $limiter,
         #[Autowire('%env(FRONTEND_URL)%')] private readonly string $frontendUrl,
         #[Autowire('%env(API_PUBLIC_URL)%')] private readonly string $apiUrl,
@@ -113,6 +115,7 @@ final class OAuthController extends ApiController
             return $response;
         }
 
+        $this->activity->login($user, 'oauth');
         $issued = $this->tokens->issue($user);
         // Le jeton est dans le FRAGMENT (#…) : il n'est jamais envoyé à un serveur ni écrit dans les journaux ; le React l'efface de l'adresse aussitôt lu
         $response = new RedirectResponse(rtrim($this->frontendUrl, '/').self::FRONT[$lang]['back'].'#token='.$issued['token']);

@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Service\ActivityLogger;
 use App\Entity\User;
 use App\Service\ApiTokenService;
 use App\Service\TwoFactorService;
@@ -12,7 +13,7 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationSuccessHandlerI
 
 final class LoginSuccessHandler implements AuthenticationSuccessHandlerInterface
 {
-    public function __construct(private readonly ApiTokenService $tokens, private readonly TwoFactorService $twoFactor)
+    public function __construct(private readonly ApiTokenService $tokens, private readonly TwoFactorService $twoFactor, private readonly ActivityLogger $activity)
     {
     }
 
@@ -26,6 +27,8 @@ final class LoginSuccessHandler implements AuthenticationSuccessHandlerInterface
         if ($this->twoFactor->isEnabled($user)) {
             return new JsonResponse(['twoFactor' => true, 'challenge' => $this->twoFactor->issueChallenge($user)]);
         }
+
+        $this->activity->login($user, 'password');
 
         return new JsonResponse($this->tokens->issue($user) + ['user' => $user->toArray()]);
     }

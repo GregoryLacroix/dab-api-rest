@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Entity\ContactMessage;
 use App\Entity\User;
+use App\Repository\ActivityLogRepository;
 use App\Repository\ApiTokenRepository;
 use App\Repository\QuoteRequestRepository;
 use App\Service\QuoteService;
@@ -26,6 +27,7 @@ final class PurgeDataCommand extends Command
         private readonly ApiTokenRepository $tokens,
         private readonly QuoteRequestRepository $quotes,
         private readonly QuoteService $quoteService,
+        private readonly ActivityLogRepository $activity,
     ) {
         parent::__construct();
     }
@@ -34,6 +36,7 @@ final class PurgeDataCommand extends Command
     {
         $this->addOption('unverified-days', null, InputOption::VALUE_REQUIRED, 'Comptes dont l’e-mail n’est pas confirmé depuis plus de N jours', '30')
             ->addOption('messages-months', null, InputOption::VALUE_REQUIRED, 'Messages du formulaire de contact reçus il y a plus de N mois', '12')
+            ->addOption('activity-months', null, InputOption::VALUE_REQUIRED, 'Journal d’activité du back-office : lignes de plus de N mois', '12')
             ->addOption('quotes-months', null, InputOption::VALUE_REQUIRED, 'Demandes de devis (sans acompte) reçues il y a plus de N mois', '36')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Affiche ce qui serait supprimé sans rien supprimer');
     }
@@ -56,6 +59,9 @@ final class PurgeDataCommand extends Command
 
         $messages = $this->em->createQueryBuilder()->from(ContactMessage::class, 'm')->where('m.createdAt < :cut')->setParameter('cut', $messagesCut);
         $nMessages = (int) (clone $messages)->select('COUNT(m.id)')->getQuery()->getSingleScalarResult();
+        $activityCut = new \DateTimeImmutable('-'.max(1, (int) $input->getOption('activity-months')).' months', new \DateTimeZone('UTC'));
+        $nActivity = (int) $this->activity->createQueryBuilder('a')->select('COUNT(a.id)')->where('a.createdAt < :cut')
+            ->setParameter('cut', $activityCut)->getQuery()->getSingleScalarResult();
 
         if (!$dry) {
             if ($nAccounts > 0) {
@@ -68,12 +74,14 @@ final class PurgeDataCommand extends Command
             }
             $this->quoteService->purge($oldQuotes);
             $this->tokens->purgeExpired();
+            $this->activity->purgeBefore($activityCut);
         }
 
         $io->table(['Donnée', $dry ? 'À supprimer' : 'Supprimé'], [
             ['Comptes non confirmés (> '.$input->getOption('unverified-days').' jours)', $nAccounts],
             ['Messages de contact (> '.$input->getOption('messages-months').' mois)', $nMessages],
             ['Demandes de devis sans acompte (> '.$input->getOption('quotes-months').' mois)', count($oldQuotes)],
+            ['Journal d’activité (> '.$input->getOption('activity-months').' mois)', $nActivity],
             ['Jetons de connexion expirés', $dry ? '—' : 'purgés'],
         ]);
         $io->success($dry ? 'Simulation terminée : rien n’a été supprimé.' : 'Purge terminée.');
