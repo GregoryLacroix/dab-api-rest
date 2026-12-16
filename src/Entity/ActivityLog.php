@@ -72,6 +72,9 @@ class ActivityLog
         'api_admin_reviews_update' => ['content', 'Avis client modéré'],
         'api_admin_reviews_delete' => ['content', 'Avis client supprimé'],
         'api_messages_delete' => ['content', 'Message de contact supprimé'],
+        'api_admin_agenda_create' => ['content', 'Événement ajouté à l’agenda'],
+        'api_admin_agenda_update' => ['content', 'Événement de l’agenda modifié'],
+        'api_admin_agenda_delete' => ['content', 'Événement de l’agenda supprimé'],
     ];
 
     public const CATEGORIES = [

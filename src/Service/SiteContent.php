@@ -26,7 +26,7 @@ final class SiteContent
         // Galet de l'accueil : « animation » (galet qui se peint au scroll) ou « photos » (une photo par étape, dans la même forme de galet)
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
-        'features' => ['quotes' => true],
+        'features' => ['quotes' => true, 'agenda' => false], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
         'giftWrap' => ['enabled' => false, 'price' => 3.0],
         // Remise automatique selon le nombre de pièces au panier (pourcentage sur les articles) : le palier le plus haut atteint s'applique
@@ -109,7 +109,16 @@ final class SiteContent
     {
         $saved = $this->em->find(Setting::class, self::KEY)?->getValue() ?? [];
 
-        return array_replace(self::DEFAULTS, $saved);
+        $content = array_replace(self::DEFAULTS, $saved);
+        // Options ajoutées au fil des versions : complétées avec leur valeur par défaut si le contenu enregistré ne les a pas encore
+        $content['features'] = array_replace(self::DEFAULTS['features'], \is_array($saved['features'] ?? null) ? $saved['features'] : []);
+
+        return $content;
+    }
+
+    public function isEnabled(string $feature): bool
+    {
+        return (bool) ($this->get()['features'][$feature] ?? false);
     }
 
     /** Prix de l'emballage cadeau en centimes, ou null s'il n'est pas proposé */
@@ -263,6 +272,7 @@ final class SiteContent
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'features' => new Assert\Collection(fields: [
                 'quotes' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'agenda' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

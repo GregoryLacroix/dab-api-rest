@@ -559,3 +559,9 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Filtres par rubrique et recherche (e-mail, référence, nom de produit, IP). Rien n'est noté pour les clients ni pour les actions qui échouent ; aucun mot de passe ni texte complet n'est conservé.
 - Conservation : 12 mois (option `--activity-months` de `app:purge-data`).
 - Ajouter une action au journal : une ligne dans `ActivityLog::ACTIONS` (nom de la route => rubrique, libellé).
+
+## Agenda des marchés et salons
+
+- Back-office, page **Agenda des marchés** : case « Afficher l'agenda sur le site » (désactivé par défaut, enregistrée dans `features.agenda` du contenu du site), et événements à venir / passés : nom, premier et dernier jour, horaires, lieu et adresse (lien Google Maps automatique), petit texte, photo, site de l'événement, visible ou non. « Dupliquer » reprend un marché récurrent.
+- Site : page `/agenda` (`/en/events`) avec les données structurées « Event » pour Google, lien dans le pied de page, et encart « Retrouvez-moi au prochain marché » sur l'accueil quand un événement a lieu dans les 30 jours. Rien n'est visible quand l'agenda est désactivé.
+- API : `GET /api/agenda` (public) ; `GET|POST /api/admin/agenda`, `PUT|DELETE /api/admin/agenda/{id}` (admin).
