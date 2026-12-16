@@ -57,6 +57,14 @@ class Order
     #[ORM\Column(length: 2, nullable: true)]
     private ?string $shippingCountry = null;
 
+    // Mode de livraison choisi au panier : colissimo (domicile), relay (point relais Mondial Relay), letter (lettre suivie)
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $shippingMethod = null;
+
+    // Point relais choisi : { id, name, address, postalCode, city, country }
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $relayPoint = null;
+
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?User $user = null;
@@ -212,6 +220,33 @@ class Order
     public function getShippingCents(): int { return $this->shippingCents; }
     public function getShippingCountry(): ?string { return $this->shippingCountry; }
     public function setShippingCost(int $cents, ?string $country): static { $this->shippingCents = $cents; $this->shippingCountry = $country; return $this; }
+    public function getShippingMethod(): ?string { return $this->shippingMethod; }
+    public function getRelayPoint(): ?array { return $this->relayPoint; }
+    public function setShippingMethod(?string $method, ?array $relayPoint = null): static { $this->shippingMethod = $method; $this->relayPoint = $method === 'relay' ? $relayPoint : null; return $this; }
+    public function isRelay(): bool { return $this->shippingMethod === 'relay'; }
+
+    /** Nom du mode de livraison (e-mails, facture) ; null si les frais de port ne sont pas calculés par le site. */
+    public function deliveryLabel(bool $en = false): ?string
+    {
+        return match ($this->shippingMethod) {
+            'relay' => $en ? 'Mondial Relay pick-up point' : 'Point relais Mondial Relay',
+            'letter' => $en ? 'Tracked letter (La Poste)' : 'Lettre suivie La Poste',
+            'colissimo' => $en ? 'Home delivery (Colissimo)' : 'Livraison à domicile (Colissimo)',
+            default => null,
+        };
+    }
+
+    /** Lignes d'adresse du point relais choisi (vide si livraison à domicile). @return string[] */
+    public function relayLines(): array
+    {
+        $p = $this->relayPoint;
+        if (!$this->isRelay() || $p === null) {
+            return [];
+        }
+
+        return array_values(array_filter([$p['name'] ?? null, $p['address'] ?? null, trim(($p['postalCode'] ?? '').' '.($p['city'] ?? '')), $p['country'] ?? null,
+            isset($p['id']) ? 'N° '.$p['id'] : null], static fn ($l) => \is_string($l) && trim($l) !== ''));
+    }
     public function getPromoCode(): ?string { return $this->promoCode; }
     public function getPromoCents(): int { return $this->promoCents; }
     public function getGiftCode(): ?string { return $this->giftCode; }
@@ -424,7 +459,9 @@ class Order
             'date' => $this->createdAt->format(\DATE_ATOM),
             'status' => $this->status->value,
             'total' => Money::fromCents($this->totalCents),
-            'shippingCost' => $this->shippingCountry === null ? null : ['amount' => Money::fromCents($this->shippingCents), 'country' => $this->shippingCountry],
+            'shippingCost' => $this->shippingCountry === null ? null : ['amount' => Money::fromCents($this->shippingCents), 'country' => $this->shippingCountry, 'method' => $this->shippingMethod ?? 'colissimo'],
+            'relayPoint' => $this->relayPoint,
+            'phone' => $this->phone,
             'discount' => $this->getDiscountCents() === 0 ? null : [
                 'bundle' => Money::fromCents($this->bundleCents), 'bundlePercent' => $this->bundlePercent,
                 'promoCode' => $this->promoCode, 'promo' => Money::fromCents($this->promoCents),

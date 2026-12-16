@@ -565,3 +565,11 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Back-office, page **Agenda des marchés** : case « Afficher l'agenda sur le site » (désactivé par défaut, enregistrée dans `features.agenda` du contenu du site), et événements à venir / passés : nom, premier et dernier jour, horaires, lieu et adresse (lien Google Maps automatique), petit texte, photo, site de l'événement, visible ou non. « Dupliquer » reprend un marché récurrent.
 - Site : page `/agenda` (`/en/events`) avec les données structurées « Event » pour Google, lien dans le pied de page, et encart « Retrouvez-moi au prochain marché » sur l'accueil quand un événement a lieu dans les 30 jours. Rien n'est visible quand l'agenda est désactivé.
 - API : `GET /api/agenda` (public) ; `GET|POST /api/admin/agenda`, `PUT|DELETE /api/admin/agenda/{id}` (admin).
+
+## Modes de livraison (Colissimo, point relais Mondial Relay, lettre suivie)
+
+- Back-office, **Frais de port et livraison** : chaque mode s'active séparément, avec son nom affiché, son délai indicatif et ses propres zones (pays, livraison offerte, tranches de poids). Colissimo à domicile reprend les zones existantes ; point relais et lettre suivie sont désactivés par défaut (tarifs d'exemple à ajuster).
+- Panier : le client choisit son pays puis son mode (prix recalculés par le serveur, `POST /api/shipping/quote` renvoie tous les modes possibles). Au-delà de la dernière tranche de poids d'un mode, ce mode n'est pas proposé.
+- Point relais : carte officielle Mondial Relay (widget « Parcelshop Picker », chargé seulement à l'ouverture). Le code enseigne se règle dans le back-office : `BDTEST` = code de test public, à remplacer par celui du contrat. Le point choisi est enregistré sur la commande (`relay_point`) ; Stripe ne demande alors pas d'adresse de livraison mais le téléphone (prévenu par Mondial Relay à l'arrivée du colis).
+- E-mails, facture et back-office affichent le mode et le point relais ; la fenêtre « Expédier » propose d'office le bon transporteur (lien de suivi automatique).
+- Étiquettes : à créer pour l'instant sur le site du transporteur. La création automatique (API Mondial Relay, Colissimo) pourra être branchée une fois les contrats signés.

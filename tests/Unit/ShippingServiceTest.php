@@ -100,4 +100,26 @@ final class ShippingServiceTest extends TestCase
             self::assertArrayHasKey('zones.0.brackets.1.upToG', $e->violations);
         }
     }
+
+    public function testRelayAndLetterAreOffByDefault(): void
+    {
+        $s = $this->enabled();
+
+        self::assertSame(['colissimo'], array_column($s->quoteAll(400, 2000, 'FR'), 'id'));
+        $this->expectException(ValidationFailedException::class);
+        $s->quote(400, 2000, 'FR', 'relay');
+    }
+
+    public function testEachMethodHasItsOwnPrices(): void
+    {
+        $s = $this->service(['enabled' => true, 'zones' => ShippingService::DEFAULTS['zones'], 'methods' => [
+            'relay' => ['enabled' => true], 'letter' => ['enabled' => true],
+        ]]);
+
+        // 400 g : Colissimo 6,50 €, relais 4,50 € ; la lettre suivie s'arrête à 250 g
+        self::assertSame([['colissimo', 650], ['relay', 450]], array_map(static fn ($m) => [$m['id'], $m['cents']], $s->quoteAll(400, 2000, 'FR')));
+        self::assertSame(290, $s->quote(80, 2000, 'FR', 'letter')['cents']);
+        // Belgique : Colissimo seulement (relais et lettre limités à la France par défaut)
+        self::assertSame(['colissimo'], array_column($s->quoteAll(400, 2000, 'BE'), 'id'));
+    }
 }

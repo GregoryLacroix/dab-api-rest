@@ -86,7 +86,11 @@ final class OrderService
         $discount = $bundle['cents'] + $applied['promoCents'] + $applied['giftCents'];
 
         // Frais de port : tarif selon le poids du colis et le pays, calculé ici (jamais lu dans la requête)
-        $ship = $this->shipping->quote($this->shipping->weightOf($qtyById, $products), $total - $discount, $input->country);
+        $ship = $this->shipping->quote($this->shipping->weightOf($qtyById, $products), $total - $discount, $input->country, $input->shippingMethod);
+        $method = $ship['country'] === null ? null : $input->shippingMethod; // calcul des frais désactivé : pas de mode
+        if ($method === 'relay' && $input->relayPoint === null) {
+            throw new ValidationFailedException(['relayPoint' => 'Choisissez votre point relais sur la carte.']);
+        }
 
         // Emballage cadeau : prix fixé dans le back-office (jamais lu dans la requête)
         $giftWrapCents = 0;
@@ -100,6 +104,7 @@ final class OrderService
 
         $order = (new Order())->setCustomer($input->name, $input->email)->setItems($items)->setTotalCents($total - $discount + $ship['cents'] + $giftWrapCents)->setUser($user)
             ->setShippingCost($ship['cents'], $ship['country'])
+            ->setShippingMethod($method, $input->relayPoint)
             ->setBundle($bundle['cents'], $bundle['percent'])
             ->setDiscounts($applied['promo']?->getCode(), $applied['promoCents'], $applied['gift']?->getCode(), $applied['giftCents'])
             ->setGiftWrap($input->giftWrap, $giftWrapCents, $input->giftMessage)

@@ -244,6 +244,11 @@ final class PaymentService
         $order->setPaidAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
             ->setPaymentIntentId(\is_array($intent) ? ($intent['id'] ?? null) : (\is_string($intent) ? $intent : null))
             ->setShippingAddress($this->shippingFrom($session));
+        // Téléphone saisi chez Stripe (demandé pour un envoi en point relais : Mondial Relay prévient de l'arrivée du colis)
+        $phone = $session['customer_details']['phone'] ?? null;
+        if (\is_string($phone) && $phone !== '' && $order->getPhone() === null) {
+            $order->setPhone(mb_substr($phone, 0, 30));
+        }
         // Le total encaissé par Stripe fait foi (il inclut les éventuels frais de port)
         $paid = $session['amount_total'] ?? null;
         if (\is_int($paid) && $paid > 0) {

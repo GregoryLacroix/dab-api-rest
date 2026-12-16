@@ -107,13 +107,25 @@ class StripeGateway
             ],
         ];
         if ($order->getShippingCountry() !== null) {
-            // Frais de port calculés par le site : un seul tarif, pour le pays choisi au panier
+            // Frais de port calculés par le site : un seul tarif, pour le pays et le mode choisis au panier
             $free = $order->getShippingCents() === 0;
-            $params['shipping_address_collection'] = ['allowed_countries' => [$order->getShippingCountry()]];
+            $en = $lang === 'en';
+            $relay = $order->getRelayPoint();
+            if ($order->isRelay() && $relay !== null) {
+                // Point relais : pas d'adresse de livraison à saisir ; le téléphone sert à Mondial Relay pour prévenir de l'arrivée du colis
+                $params['phone_number_collection'] = ['enabled' => true];
+                $name = ($en ? 'Pick-up point: ' : 'Point relais : ').$relay['name'].', '.$relay['city'];
+            } else {
+                $params['shipping_address_collection'] = ['allowed_countries' => [$order->getShippingCountry()]];
+                $name = match ($order->getShippingMethod()) {
+                    'letter' => $en ? 'Tracked letter (La Poste)' : 'Lettre suivie La Poste',
+                    default => $en ? 'Home delivery' : 'Livraison à domicile',
+                };
+            }
             $params['shipping_options'] = [['shipping_rate_data' => [
                 'type' => 'fixed_amount',
                 'fixed_amount' => ['amount' => $order->getShippingCents(), 'currency' => 'eur'],
-                'display_name' => $lang === 'en' ? ($free ? 'Free shipping' : 'Shipping') : ($free ? 'Livraison offerte' : 'Livraison'),
+                'display_name' => mb_substr(($free ? ($en ? 'Free – ' : 'Offerte – ') : '').$name, 0, 100),
             ]]];
         } elseif ($countries !== [] && !$order->isWorkshop()) {
             // (réservation d'atelier : rien à expédier, pas d'adresse de livraison)

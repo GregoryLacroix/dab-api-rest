@@ -177,12 +177,13 @@ final class InvoiceService
         $pdf->Cell(0, 5, $this->t($L('Facturé à', 'Billed to')), 0, 1);
         $pdf->SetFont('Helvetica', '', 10);
         $customer = [$order->getCustomerName(), $order->getCustomerEmail()];
-        $ship = $this->addressLines($order->getShippingAddress());
+        $relay = $order->relayLines();
+        $ship = $relay !== [] ? $relay : $this->addressLines($order->getShippingAddress());
         $pdf->MultiCell(90, 5, $this->t(implode("\n", $customer)), 0, 'L');
         if ($ship !== []) {
             $pdf->Ln(1);
             $pdf->SetFont('Helvetica', 'B', 9);
-            $pdf->Cell(0, 5, $this->t($L('Livraison', 'Delivery')), 0, 1);
+            $pdf->Cell(0, 5, $this->t($relay !== [] ? $L('Livraison en point relais Mondial Relay', 'Mondial Relay pick-up point') : $L('Livraison', 'Delivery')), 0, 1);
             $pdf->SetFont('Helvetica', '', 10);
             $pdf->MultiCell(90, 5, $this->t(implode("\n", $ship)), 0, 'L');
         }
@@ -243,7 +244,8 @@ final class InvoiceService
         // Frais de port éventuels : différence entre le total encaissé et le total des articles (remises déduites)
         $shippingCents = $order->getTotalCents() - ($itemsCents - $order->getDiscountCents()) - $order->getGiftWrapCents();
         if ($shippingCents > 0) {
-            $this->row($pdf, $x, $w, $L('Livraison', 'Delivery'), '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
+            $label = $order->deliveryLabel() !== null ? $L($order->deliveryLabel(), (string) $order->deliveryLabel(true)) : $L('Livraison', 'Delivery');
+            $this->row($pdf, $x, $w, $label, '1', $this->eur($sign * $shippingCents), $this->eur($sign * $shippingCents));
         }
         $totalCents = $sign * $order->getTotalCents();
         // Avoir du solde après des remboursements partiels : ce qui a déjà été rendu (avec ses avoirs) n'est pas remboursé une 2e fois

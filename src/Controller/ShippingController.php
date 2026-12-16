@@ -35,7 +35,8 @@ final class ShippingController extends ApiController
         return new JsonResponse($this->shipping->publicInfo(), 200, ['Cache-Control' => 'public, max-age=60']);
     }
 
-    // { country: "FR", items: [{ productId, qty }], codes?: [] } -> { shipping: 6.5, zone: "France", freeFrom: 60|null }
+    // { country: "FR", items: [{ productId, qty }], codes?: [], shippingMethod?: "relay" }
+    //   -> { enabled, methods: [{ id, shipping, zone, freeFrom }], shipping, zone, freeFrom } (shipping/zone/freeFrom : mode demandé, sinon le premier)
     #[Route('/shipping/quote', name: 'api_shipping_quote', methods: ['POST'])]
     public function quote(Request $request): JsonResponse
     {
@@ -67,20 +68,25 @@ final class ShippingController extends ApiController
             }
         }
 
-        $country = \is_string($body['country'] ?? null) ? $body['country'] : 'FR';
-        $q = $this->shipping->quote($this->shipping->weightOf($qty, $found), $items - $discount, $country);
-        $zone = null;
-        foreach ($this->shipping->get()['zones'] as $z) {
-            if ($z['name'] === $q['zone']) {
-                $zone = $z;
-            }
+        $country = strtoupper(\is_string($body['country'] ?? null) ? $body['country'] : 'FR');
+        if (!$this->shipping->get()['enabled']) {
+            return new JsonResponse(['enabled' => false, 'methods' => [], 'shipping' => 0, 'zone' => null, 'freeFrom' => null]);
         }
+        $methods = $this->shipping->quoteAll($this->shipping->weightOf($qty, $found), $items - $discount, $country);
+        if ($methods === []) {
+            // Aucun mode possible : même message qu'à la commande (pays non desservi, colis trop lourd)
+            $this->shipping->quote($this->shipping->weightOf($qty, $found), $items - $discount, $country);
+        }
+        $wanted = \is_string($body['shippingMethod'] ?? null) ? $body['shippingMethod'] : null;
+        $picked = array_values(array_filter($methods, static fn (array $m) => $m['id'] === $wanted))[0] ?? $methods[0];
 
         return new JsonResponse([
-            'enabled' => $q['zone'] !== null,
-            'shipping' => Money::fromCents($q['cents']),
-            'zone' => $q['zone'],
-            'freeFrom' => $zone['freeFrom'] ?? null,
+            'enabled' => true,
+            'methods' => array_map(static fn (array $m) => ['id' => $m['id'], 'shipping' => Money::fromCents($m['cents']), 'zone' => $m['zone'], 'freeFrom' => $m['freeFrom']], $methods),
+            'method' => $picked['id'],
+            'shipping' => Money::fromCents($picked['cents']),
+            'zone' => $picked['zone'],
+            'freeFrom' => $picked['freeFrom'],
         ]);
     }
 

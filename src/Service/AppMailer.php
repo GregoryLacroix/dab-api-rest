@@ -147,7 +147,7 @@ final class AppMailer
         $paid = $order->getPaidAt() !== null;
         [$lines, $textLines] = $this->orderLines($order, $lang);
         $total = $this->eur($order->getTotalCents() / 100, $lang);
-        $address = $this->addressLines($order->getShippingAddress());
+        [$addressTitle, $address] = $this->delivery($order, $en);
         $ref = $order->getReference();
 
         $intro = $en
@@ -156,7 +156,7 @@ final class AppMailer
         $html = $this->layout(($en ? 'Thank you for your order, ' : 'Merci pour votre commande, ').$this->e($order->getCustomerName()).' !',
             '<p>'.$intro.'</p><table style="border-collapse:collapse;font-size:15px">'.$lines
             .'<tr><td style="padding-top:10px"><strong>Total</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.($en ? 'Delivery address' : 'Adresse de livraison').'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.$addressTitle.'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
             .$this->giftMessageHtml($order, $lang)
             .($order->getWorkshop() !== null ? $this->workshopNote($order, $lang)
                 : ($paid ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is hand-painted: we will e-mail you as soon as your parcel ships.' : 'Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.').'</p>' : ''))
@@ -164,7 +164,7 @@ final class AppMailer
         $text = ($en ? "Thank you for your order, {$order->getCustomerName()}!\n" : "Merci pour votre commande, {$order->getCustomerName()} !\n")
             .($en ? ($paid ? "We have received your payment. Order $ref confirmed.\n" : "Order $ref\n") : ($paid ? "Nous avons bien reçu votre paiement. Commande $ref confirmée.\n" : "Commande $ref\n"))
             ."\n$textLines\nTotal".($en ? ': ' : ' : ')."$total\n"
-            .($address === [] ? '' : "\n".($en ? 'Delivery address:' : 'Adresse de livraison :')."\n".implode("\n", $address)."\n")
+            .($address === [] ? '' : "\n$addressTitle".($en ? ':' : ' :')."\n".implode("\n", $address)."\n")
             .$this->giftMessageText($order, $lang)
             .($order->getWorkshop() !== null ? "\n".strip_tags(str_replace(['<br>', '</p>'], ["\n", "\n"], $this->workshopNote($order, $lang))) : '');
         $subject = $order->getWorkshop() !== null
@@ -347,7 +347,7 @@ final class AppMailer
             }
         }
         if ($order->getShippingCountry() !== null) {
-            $row($en ? 'Delivery' : 'Livraison', $order->getShippingCents() > 0 ? $this->eur($order->getShippingCents() / 100, $lang) : ($en ? 'free' : 'offerte'));
+            $row(($en ? 'Delivery' : 'Livraison').($order->deliveryLabel($en) ? ' – '.$order->deliveryLabel($en) : ''), $order->getShippingCents() > 0 ? $this->eur($order->getShippingCents() / 100, $lang) : ($en ? 'free' : 'offerte'));
         }
 
         return [$html, $text];
@@ -595,7 +595,7 @@ final class AppMailer
         $lang = $order->getLocale();
         $en = $lang === 'en';
         [$lines, $textLines] = $this->orderLines($order, $lang);
-        $address = $this->addressLines($order->getShippingAddress());
+        [$addressTitle, $address] = $this->delivery($order, $en);
         $carrier = (string) $order->getCarrier();
         $number = (string) $order->getTrackingNumber();
         $url = (string) $order->getTrackingUrl();
@@ -617,11 +617,11 @@ final class AppMailer
             '<p>'.($en ? 'Hello '.$this->e($order->getCustomerName()).', your order <strong>'.$ref.'</strong> has just been shipped.'
                 : 'Bonjour '.$this->e($order->getCustomerName()).', votre commande <strong>'.$ref.'</strong> vient d’être expédiée.').'</p>'.$track
             .'<table style="border-collapse:collapse;font-size:15px">'.$lines.'</table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.($en ? 'Delivery address' : 'Adresse de livraison').'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.$addressTitle.'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
             .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is carefully packed. A problem on delivery? Simply reply to this e-mail.' : 'Chaque galet est emballé avec soin. Un problème à la réception ? Répondez simplement à cet e-mail.').'</p>');
         $text = ($en ? "Hello {$order->getCustomerName()},\n\nYour order $ref has just been shipped.\n\n" : "Bonjour {$order->getCustomerName()},\n\nVotre commande $ref vient d'être expédiée.\n\n")
             ."$trackText\n$textLines"
-            .($address === [] ? '' : "\n".($en ? 'Delivery address:' : 'Adresse de livraison :')."\n".implode("\n", $address)."\n");
+            .($address === [] ? '' : "\n$addressTitle".($en ? ':' : ' :')."\n".implode("\n", $address)."\n");
 
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $en ? "Your order $ref has shipped" : "Votre commande $ref est expédiée", $text, $html);
     }
@@ -686,15 +686,16 @@ final class AppMailer
     {
         [$lines, $textLines] = $this->orderLines($order);
         $total = $this->eur($order->getTotalCents() / 100);
-        $address = $this->addressLines($order->getShippingAddress());
+        $address = $order->isRelay() ? $order->relayLines() : $this->addressLines($order->getShippingAddress());
+        $shipTo = $order->isRelay() ? 'À expédier en point relais Mondial Relay'.($order->getPhone() ? ' (tél. client : '.$order->getPhone().')' : '') : 'À expédier à';
         $html = $this->layout('Nouvelle commande payée : '.$order->getReference(),
             '<p><strong>'.$this->e($order->getCustomerName()).'</strong> &lt;'.$this->e($order->getCustomerEmail()).'&gt;</p>'
             .'<table style="border-collapse:collapse;font-size:15px">'.$lines
             .'<tr><td style="padding-top:10px"><strong>Total payé</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
-            .($address === [] ? '' : '<p style="margin-top:20px"><strong>À expédier à</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.$this->e($shipTo).'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
             .$this->giftMessageHtml($order));
         $text = "Nouvelle commande payée {$order->getReference()}\n{$order->getCustomerName()} <{$order->getCustomerEmail()}>\n\n$textLines\nTotal payé : $total\n"
-            .($address === [] ? '' : "\nÀ expédier à :\n".implode("\n", $address)."\n")
+            .($address === [] ? '' : "\n$shipTo :\n".implode("\n", $address)."\n")
             .$this->giftMessageText($order);
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Commande payée] '.$order->getReference().' – '.$total, $text, $html,
@@ -846,6 +847,16 @@ final class AppMailer
     }
 
     /** @return string[] */
+    /** Titre et lignes du bloc « livraison » : point relais choisi, sinon adresse saisie chez Stripe. @return array{0: string, 1: string[]} */
+    private function delivery(Order $order, bool $en): array
+    {
+        if ($order->isRelay() && $order->relayLines() !== []) {
+            return [$en ? 'Your Mondial Relay pick-up point' : 'Votre point relais Mondial Relay', $order->relayLines()];
+        }
+
+        return [$en ? 'Delivery address' : 'Adresse de livraison', $this->addressLines($order->getShippingAddress())];
+    }
+
     private function addressLines(?array $a): array
     {
         if ($a === null) {

@@ -132,4 +132,30 @@ final class OrderServiceTest extends KernelTestCase
         }
         self::assertSame(1, $this->stockOf($draft));
     }
+
+    public function testRelayPointOrderUsesTheRelayPriceAndKeepsThePoint(): void
+    {
+        static::getContainer()->get(\App\Service\ShippingService::class)->update([
+            'enabled' => true, 'zones' => \App\Service\ShippingService::DEFAULTS['zones'],
+            'methods' => ['relay' => ['enabled' => true]],
+        ]);
+        $galet = $this->product('Galet', 2000, 1, 200);
+        $base = ['customer' => ['name' => 'Marie Durand', 'email' => 'marie@example.test'], 'acceptTerms' => true, 'country' => 'FR',
+            'items' => [['productId' => $galet->getId(), 'qty' => 1]], 'shippingMethod' => 'relay'];
+
+        // Sans point relais : refusé
+        try {
+            $this->orders->create(OrderInput::fromArray($base), null);
+            self::fail('Point relais manquant accepté');
+        } catch (ValidationFailedException $e) {
+            self::assertArrayHasKey('relayPoint', $e->violations);
+        }
+
+        $point = ['id' => '066974', 'name' => 'Tabac de la Gare', 'address' => '2 rue de la Gare', 'postalCode' => '69003', 'city' => 'Lyon', 'country' => 'FR'];
+        $order = $this->reload($this->orders->create(OrderInput::fromArray($base + ['relayPoint' => $point]), null)->order);
+        self::assertSame('relay', $order->getShippingMethod());
+        self::assertSame(450, $order->getShippingCents()); // 200 g + 50 g d'emballage : tranche relais « jusqu'à 500 g »
+        self::assertSame($point, $order->getRelayPoint());
+        self::assertSame(2450, $order->getTotalCents());
+    }
 }
