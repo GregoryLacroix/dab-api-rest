@@ -42,6 +42,18 @@ final class SiteContent
             ],
         ],
         // Page « À propos » : masquée tant qu'elle n'est pas activée dans le back-office (texte de départ à personnaliser avec votre histoire)
+        // Message temporaire en haut de l'accueil (Noël, Saint-Valentin…), affiché seulement s'il est activé,
+        // et entre les dates de début et de fin si elles sont renseignées (AAAA-MM-JJ, heure de Paris)
+        'announcement' => [
+            'enabled' => false,
+            'theme' => 'christmas',
+            'title' => 'Bientôt Noël !',
+            'text' => 'Découvrez nos galets spéciaux fêtes : de jolis cadeaux uniques, peints à la main.',
+            'titleEn' => 'Christmas is coming!',
+            'textEn' => 'Discover our festive pebbles: lovely unique gifts, hand-painted.',
+            'ctaLabel' => 'Découvrir', 'ctaLabelEn' => 'Discover', 'to' => '/produits',
+            'startsAt' => '', 'endsAt' => '',
+        ],
         'about' => [
             'enabled' => false,
             'title' => 'À propos', 'lead' => 'Des galets et des murs peints à la main, un par un.',
@@ -232,6 +244,15 @@ final class SiteContent
                         'title' => $opt(60), 'text' => $opt(120), 'titleEn' => $opt(60), 'textEn' => $opt(120),
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ],
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'announcement' => new Assert\Collection(fields: [
+                'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'theme' => new Assert\Choice(choices: ['neutral', 'christmas', 'valentine', 'easter', 'mothers', 'summer', 'sale'], message: 'Thème invalide.'),
+                'title' => $opt(100), 'text' => $opt(300), 'titleEn' => $opt(100), 'textEn' => $opt(300),
+                'ctaLabel' => $opt(40), 'ctaLabelEn' => $opt(40),
+                'to' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(/\S*|https?://\S+)?$~', message: 'Lien interne (ex. /produits) ou adresse http(s)://…')],
+                'startsAt' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
+                'endsAt' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'about' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
