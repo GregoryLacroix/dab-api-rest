@@ -61,6 +61,10 @@ class Order
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $shippingMethod = null;
 
+    // Parrainage : carte cadeau offerte au parrain pour cette commande (évite de la donner deux fois)
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $referralReward = null;
+
     // Point relais choisi : { id, name, address, postalCode, city, country }
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $relayPoint = null;
@@ -224,6 +228,8 @@ class Order
     public function getRelayPoint(): ?array { return $this->relayPoint; }
     public function setShippingMethod(?string $method, ?array $relayPoint = null): static { $this->shippingMethod = $method; $this->relayPoint = $method === 'relay' ? $relayPoint : null; return $this; }
     public function isRelay(): bool { return $this->shippingMethod === 'relay'; }
+    public function getReferralReward(): ?string { return $this->referralReward; }
+    public function setReferralReward(?string $code): static { $this->referralReward = $code; return $this; }
 
     /** Nom du mode de livraison (e-mails, facture) ; null si les frais de port ne sont pas calculés par le site. */
     public function deliveryLabel(bool $en = false): ?string

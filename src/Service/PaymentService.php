@@ -25,6 +25,7 @@ final class PaymentService
         private readonly StripeGateway $stripe,
         private readonly AppMailer $mailer,
         private readonly InvoiceService $invoices,
+        private readonly ReferralService $referral,
         private readonly StockService $stock,
         private readonly DiscountService $discounts,
         private readonly GiftCardService $giftCards,
@@ -256,6 +257,11 @@ final class PaymentService
         }
         $this->em->flush();
         $this->invoices->ensureNumber($order); // numéro de facture attribué au moment du paiement (ordre chronologique)
+        try {
+            $this->referral->rewardFor($order); // commande d'un filleul : bon d'achat pour le parrain
+        } catch (\Throwable $e) {
+            $this->logger->error('Parrainage : bon d’achat non créé ('.$e->getMessage().')', ['order' => $order->getReference()]);
+        }
 
         // La facture est jointe à l'e-mail de confirmation ; si elle ne peut pas être générée, le message part quand même sans pièce jointe
         $invoicePdf = null;

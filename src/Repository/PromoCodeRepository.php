@@ -22,7 +22,8 @@ class PromoCodeRepository extends ServiceEntityRepository
 
     public function search(?string $q): QueryBuilder
     {
-        $qb = $this->createQueryBuilder('p')->orderBy('p.id', 'DESC');
+        // Les codes de parrainage des clients ont leur propre page (Parrainage) : pas dans la liste des codes promo
+        $qb = $this->createQueryBuilder('p')->where('p.referrer IS NULL')->orderBy('p.id', 'DESC');
         if ($q !== null && trim($q) !== '') {
             $qb->andWhere('p.code LIKE :q')->setParameter('q', '%'.strtoupper(trim($q)).'%');
         }

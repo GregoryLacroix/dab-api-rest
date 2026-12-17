@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Order;
+use App\Entity\PromoCode;
 use App\Entity\OrderStatus;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -118,6 +119,22 @@ class OrderRepository extends ServiceEntityRepository
             ->where('o.promoCode = :c')->andWhere('o.customerEmail = :e')->andWhere('o.status <> :x')
             ->setParameter('c', $code)->setParameter('e', mb_strtolower($email))->setParameter('x', OrderStatus::Cancelled->value)
             ->getQuery()->getSingleScalarResult();
+    }
+
+    /** Commandes déjà payées avec cette adresse (parrainage : réservé aux nouveaux clients) */
+    public function countPaidForEmail(string $email): int
+    {
+        return (int) $this->createQueryBuilder('o')->select('COUNT(o.id)')
+            ->where('o.customerEmail = :e')->andWhere('o.paidAt IS NOT NULL')
+            ->setParameter('e', mb_strtolower(trim($email)))->getQuery()->getSingleScalarResult();
+    }
+
+    /** @return Order[] commandes payées avec un code de parrainage (back-office), les plus récentes d'abord */
+    public function referred(int $limit = 200): array
+    {
+        return $this->createQueryBuilder('o')->innerJoin(PromoCode::class, 'p', 'WITH', 'p.code = o.promoCode')
+            ->where('p.referrer IS NOT NULL')->andWhere('o.paidAt IS NOT NULL')
+            ->orderBy('o.paidAt', 'DESC')->setMaxResults($limit)->getQuery()->getResult();
     }
 
     /** Commandes en ligne restées « en attente » après l'expiration de la session Stripe (webhook manqué) */

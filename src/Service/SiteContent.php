@@ -26,7 +26,9 @@ final class SiteContent
         // Galet de l'accueil : « animation » (galet qui se peint au scroll) ou « photos » (une photo par étape, dans la même forme de galet)
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
-        'features' => ['quotes' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
+        'features' => ['quotes' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false],
+        // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
+        'referral' => ['percent' => 10, 'minOrder' => 30, 'reward' => 5], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
         'giftWrap' => ['enabled' => false, 'price' => 3.0],
         // Remise automatique selon le nombre de pièces au panier (pourcentage sur les articles) : le palier le plus haut atteint s'applique
@@ -254,6 +256,11 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'referral' => new Assert\Collection(fields: [
+                'percent' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 %.')],
+                'minOrder' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 0, max: 500, notInRangeMessage: 'Entre 0 et 500 €.')],
+                'reward' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 1, max: 100, notInRangeMessage: 'Entre 1 et 100 €.')],
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'announcement' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'theme' => new Assert\Choice(choices: ['neutral', 'christmas', 'valentine', 'easter', 'mothers', 'summer', 'sale'], message: 'Thème invalide.'),
@@ -275,6 +282,7 @@ final class SiteContent
                 'agenda' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'blog' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'customerPhotos' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'referral' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

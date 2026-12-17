@@ -55,6 +55,11 @@ class PromoCode
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    // Code de parrainage : le client qui le partage (null pour un code promo ordinaire). Supprimé avec son compte.
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?User $referrer = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -80,6 +85,9 @@ class PromoCode
     public function setOnePerCustomer(bool $b): static { $this->onePerCustomer = $b; return $this; }
     public function isActive(): bool { return $this->active; }
     public function setActive(bool $b): static { $this->active = $b; return $this; }
+    public function getReferrer(): ?User { return $this->referrer; }
+    public function setReferrer(?User $u): static { $this->referrer = $u; return $this; }
+    public function isReferral(): bool { return $this->referrer !== null; }
 
     public static function normalize(string $code): string
     {

@@ -587,3 +587,9 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Envoi : clients connectés ayant passé commande (commande payée), une photo à la fois (8 Mo, JPEG/PNG/WebP, réduite et sans position GPS), galet acheté à associer (facultatif), petit mot, accord de publication obligatoire ; 5 photos en attente au maximum par client. Nom affiché : prénom et initiale.
 - Site : page `/vos-galets` (`/en/your-pebbles`) avec la galerie et le formulaire, encart sur l'accueil, photos du produit sur sa fiche (« Ils l'ont adopté »). Le client est prévenu par e-mail quand sa photo est en ligne, et peut la retirer depuis son compte ; ses photos sont supprimées avec son compte.
 - API : `GET /api/customer-photos` (public), `GET /api/customer-photos/mine`, `POST /api/customer-photos` (multipart), `DELETE /api/customer-photos/{id}` (client) ; `GET /api/admin/customer-photos`, `PATCH|DELETE /api/admin/customer-photos/{id}` (admin).
+
+## Parrainage
+
+- Back-office, page **Parrainage** : case « Proposer le parrainage » (désactivé par défaut, `features.referral`), réglages (remise du filleul en %, minimum de commande, montant du bon offert au parrain ; par défaut 10 %, 30 €, 5 €) et liste des commandes de filleuls avec le parrain et le bon envoyé.
+- Chaque client connecté a son code (ex. `MARIE-K7P2`), visible dans « Mon compte » avec un lien à partager (`/?parrain=CODE`, le code est alors proposé dans le panier). Techniquement, c'est un code promo lié à son compte (`promo_code.referrer_id`), masqué de la page Codes promo et supprimé avec le compte.
+- Règles : première commande payée avec cette adresse e-mail, pas son propre code, minimum de commande, un seul code promo par commande. Quand la commande du filleul est payée, le parrain reçoit par e-mail une carte cadeau (`GDA-…`) du montant choisi, valable un an.

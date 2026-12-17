@@ -18,6 +18,7 @@ final class DiscountService
         private readonly GiftCardRepository $gifts,
         private readonly OrderRepository $orders,
         private readonly StripeGateway $stripe,
+        private readonly ?ReferralService $referral = null, // facultatif pour les tests unitaires ; injecté par Symfony
     ) {
     }
 
@@ -54,6 +55,9 @@ final class DiscountService
             }
             if ($promo !== null) {
                 throw new ValidationFailedException(['code' => 'Un seul code promo peut être utilisé par commande.']);
+            }
+            if ($found->isReferral()) {
+                $this->referral?->check($found, $email); // parrainage actif, pas son propre code, première commande
             }
             if (($problem = $found->problem($itemsCents, $now)) !== null) {
                 throw new ValidationFailedException(['code' => $problem]);

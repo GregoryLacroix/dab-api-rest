@@ -915,6 +915,25 @@ final class AppMailer
     }
 
     // Nouvel avis à modérer : prévient la boutique
+    /** Parrainage : le filleul a commandé, le parrain reçoit son bon d'achat (carte cadeau) */
+    public function sendReferralReward(GiftCard $card, User $referrer, Order $order): bool
+    {
+        $amount = $this->eur($card->getInitialCents() / 100);
+        $friend = Review::displayName($order->getCustomerName());
+        $expires = $card->getExpiresAt()?->setTimezone(new \DateTimeZone('Europe/Paris'))->format('d/m/Y');
+        $url = rtrim($this->frontendUrl, '/').'/produits';
+        $html = $this->layout('Merci pour votre parrainage !',
+            '<p>Bonjour '.$this->e($referrer->getName()).', <strong>'.$this->e($friend).'</strong> vient de passer sa première commande grâce à votre code de parrainage. Merci de faire connaître mes galets !</p>'
+            .'<p>Voici votre bon d’achat de <strong>'.$amount.'</strong>, à saisir dans le panier (champ « code promo ou carte cadeau ») :</p>'
+            .'<p style="font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;padding:14px;border:2px dashed #c9a96e;border-radius:12px">'.$this->e($card->getCode()).'</p>'
+            .($expires ? '<p style="font-size:13px;color:#6b5f50">Valable jusqu’au '.$expires.', en une ou plusieurs fois.</p>' : '')
+            .$this->button($url, 'Découvrir la boutique'));
+        $text = "Bonjour {$referrer->getName()},\n\n$friend vient de passer sa première commande grâce à votre code de parrainage. Merci !\n\n"
+            ."Votre bon d'achat de $amount : {$card->getCode()}\n".($expires ? "Valable jusqu'au $expires.\n" : '')."\nBoutique : $url\n";
+
+        return $this->send($referrer->getEmail(), $referrer->getName(), 'Merci pour votre parrainage : votre bon d’achat de '.$amount, $text, $html);
+    }
+
     /** « Vos galets chez vous » : nouvelle photo de client à valider */
     public function sendCustomerPhotoNotification(CustomerPhoto $p, string $shopEmail): bool
     {
