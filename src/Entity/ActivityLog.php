@@ -75,6 +75,9 @@ class ActivityLog
         'api_admin_agenda_create' => ['content', 'Événement ajouté à l’agenda'],
         'api_admin_agenda_update' => ['content', 'Événement de l’agenda modifié'],
         'api_admin_agenda_delete' => ['content', 'Événement de l’agenda supprimé'],
+        'api_admin_blog_create' => ['content', 'Article de blog créé'],
+        'api_admin_blog_update' => ['content', 'Article de blog modifié'],
+        'api_admin_blog_delete' => ['content', 'Article de blog supprimé'],
     ];
 
     public const CATEGORIES = [

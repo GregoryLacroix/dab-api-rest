@@ -573,3 +573,10 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Point relais : carte officielle Mondial Relay (widget « Parcelshop Picker », chargé seulement à l'ouverture). Le code enseigne se règle dans le back-office : `BDTEST` = code de test public, à remplacer par celui du contrat. Le point choisi est enregistré sur la commande (`relay_point`) ; Stripe ne demande alors pas d'adresse de livraison mais le téléphone (prévenu par Mondial Relay à l'arrivée du colis).
 - E-mails, facture et back-office affichent le mode et le point relais ; la fenêtre « Expédier » propose d'office le bon transporteur (lien de suivi automatique).
 - Étiquettes : à créer pour l'instant sur le site du transporteur. La création automatique (API Mondial Relay, Colissimo) pourra être branchée une fois les contrats signés.
+
+## Blog de l'atelier
+
+- Back-office, page **Blog** : case « Afficher le blog sur le site » (désactivé par défaut, `features.blog`), articles avec titre, résumé, photo de couverture, texte (français et anglais facultatif), adresse (tirée du titre), brouillon ou publié, date de publication (une date future programme l'article). Aperçu pendant la saisie, insertion de photos dans le texte.
+- Mise en forme simple du texte : `## Titre`, `### Sous-titre`, `**gras**`, `*italique*`, listes `- …`, liens `[texte](https://…)`, images `![description](https://…)` sur leur propre ligne.
+- Site : `/blog` et `/blog/{adresse}` (`/en/blog/…`), lien dans le pied de page, données structurées « BlogPosting », pages pré-rendues et listées dans le plan du site quand le blog est activé.
+- API : `GET /api/blog`, `GET /api/blog/{slug}` (public) ; `GET|POST /api/admin/blog`, `GET|PUT|DELETE /api/admin/blog/{id}` (admin).
