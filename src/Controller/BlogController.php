@@ -42,7 +42,7 @@ final class BlogController extends ApiController
             'enabled' => true,
             'data' => array_map(static fn (BlogPost $p) => $p->toSummary(), iterator_to_array($paginator, false)),
             'meta' => ['page' => $page, 'perPage' => $perPage, 'total' => $total, 'pageCount' => max(1, (int) ceil($total / $perPage))],
-        ], 200, ['Cache-Control' => 'public, max-age=300']);
+        ], 200, ['Cache-Control' => 'no-cache']); // toujours à jour : un article publié ou une date ajoutée apparaît tout de suite
     }
 
     // Public : un article visible, avec les deux suivants à lire
@@ -56,7 +56,7 @@ final class BlogController extends ApiController
         $others = array_values(array_filter($this->posts->visible()->setMaxResults(3)->getQuery()->getResult(), static fn (BlogPost $p) => $p->getId() !== $post->getId()));
 
         return new JsonResponse($post->toArray() + ['more' => array_map(static fn (BlogPost $p) => $p->toSummary(), \array_slice($others, 0, 2))],
-            200, ['Cache-Control' => 'public, max-age=300']);
+            200, ['Cache-Control' => 'no-cache']); // toujours à jour : un article publié ou une date ajoutée apparaît tout de suite
     }
 
     // --- Back-office

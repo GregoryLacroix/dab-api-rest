@@ -33,7 +33,7 @@ final class AgendaController extends ApiController
         return new JsonResponse([
             'enabled' => $enabled,
             'data' => $enabled ? array_map(static fn (MarketEvent $e) => $e->toArray(), $this->events->upcoming()) : [],
-        ], 200, ['Cache-Control' => 'public, max-age=300']);
+        ], 200, ['Cache-Control' => 'no-cache']); // toujours à jour : un article publié ou une date ajoutée apparaît tout de suite
     }
 
     // Back-office : à venir (et non publiés), ou passés avec ?past=1
