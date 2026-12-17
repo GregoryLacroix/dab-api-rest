@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Realisation;
 use App\Repository\RealisationRepository;
+use App\Service\SiteContent;
 use App\Service\ValidationFailedException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,6 +21,7 @@ final class RealisationController extends ApiController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly RealisationRepository $repo,
+        private readonly SiteContent $content,
     ) {
     }
 
@@ -27,8 +29,12 @@ final class RealisationController extends ApiController
     #[Route('/realisations', name: 'api_realisations_index', methods: ['GET'])]
     public function index(Request $request): JsonResponse
     {
+        // Page « Réalisations » désactivée dans le back-office : rien à afficher
+        if (!$this->content->isEnabled('realisations')) {
+            return new JsonResponse(['enabled' => false, 'data' => [], 'meta' => ['page' => 1, 'perPage' => 100, 'total' => 0, 'pageCount' => 1]], 200, ['Cache-Control' => 'no-cache']);
+        }
         $res = $this->paginate($this->repo->listQuery(true), $request, fn (Realisation $r) => $r->toArray(), 100);
-        $res->headers->set('Cache-Control', 'public, max-age=60');
+        $res->headers->set('Cache-Control', 'no-cache');
 
         return $res;
     }
@@ -37,7 +43,7 @@ final class RealisationController extends ApiController
     public function show(int $id): JsonResponse
     {
         $r = $this->repo->find($id);
-        if ($r === null || !$r->isPublished()) {
+        if ($r === null || !$r->isPublished() || !$this->content->isEnabled('realisations')) {
             throw new NotFoundHttpException();
         }
 

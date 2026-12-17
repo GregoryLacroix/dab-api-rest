@@ -27,7 +27,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
         'referral' => ['percent' => 10, 'minOrder' => 30, 'reward' => 5], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
@@ -281,6 +281,7 @@ final class SiteContent
             'features' => new Assert\Collection(fields: [
                 'quotes' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'workshops' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'realisations' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'agenda' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'blog' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'customerPhotos' => new Assert\Type('bool', message: 'Booléen attendu.'),
