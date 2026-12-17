@@ -8,6 +8,7 @@ use App\Entity\Workshop;
 use App\Repository\OrderRepository;
 use App\Repository\WorkshopRepository;
 use App\Repository\WorkshopWaitlistRepository;
+use App\Service\SiteContent;
 use App\Service\WorkshopService;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,6 +27,7 @@ final class WorkshopController extends ApiController
         private readonly WorkshopWaitlistRepository $waitlist,
         private readonly OrderRepository $orders,
         private readonly WorkshopService $service,
+        private readonly SiteContent $content,
         #[Autowire(service: 'limiter.order')] private readonly RateLimiterFactory $orderLimiter,
         #[Autowire(service: 'limiter.contact')] private readonly RateLimiterFactory $waitlistLimiter,
     ) {
@@ -37,13 +39,19 @@ final class WorkshopController extends ApiController
     #[Route('/api/workshops', name: 'api_workshops_index', methods: ['GET'])]
     public function index(): JsonResponse
     {
-        return new JsonResponse(['data' => array_map(fn (Workshop $w) => $w->toArray(), $this->workshops->upcoming())]);
+        // Ateliers désactivés dans le back-office : rien à afficher
+        if (!$this->content->isEnabled('workshops')) {
+            return new JsonResponse(['enabled' => false, 'data' => []], 200, ['Cache-Control' => 'no-cache']);
+        }
+
+        return new JsonResponse(['enabled' => true, 'data' => array_map(fn (Workshop $w) => $w->toArray(), $this->workshops->upcoming())], 200, ['Cache-Control' => 'no-cache']);
     }
 
     // Une session (même passée ou annulée : la page l'indique)
     #[Route('/api/workshops/{id}', name: 'api_workshops_show', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function show(int $id): JsonResponse
     {
+        $this->ensureEnabled();
         $w = $this->find($id);
         if (!$w->isPublished() && $w->getCancelledAt() === null) {
             throw new NotFoundHttpException('Atelier introuvable.');
@@ -56,6 +64,7 @@ final class WorkshopController extends ApiController
     #[Route('/api/workshops/{id}/book', name: 'api_workshops_book', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function book(int $id, Request $request): JsonResponse
     {
+        $this->ensureEnabled();
         $this->throttle($this->orderLimiter, $request->getClientIp() ?? 'unknown');
         $user = $this->getUser();
         $placed = $this->service->book($this->find($id), $this->body($request), $user instanceof User ? $user : null, $this->lang($request));
@@ -67,6 +76,7 @@ final class WorkshopController extends ApiController
     #[Route('/api/workshops/{id}/waitlist', name: 'api_workshops_waitlist', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function joinWaitlist(int $id, Request $request): JsonResponse
     {
+        $this->ensureEnabled();
         $this->throttle($this->waitlistLimiter, $request->getClientIp() ?? 'unknown');
         $this->service->joinWaitlist($this->find($id), $this->body($request), $this->lang($request));
 
@@ -93,7 +103,8 @@ final class WorkshopController extends ApiController
     {
         $list = $this->workshops->forAdmin($request->query->getBoolean('past'));
 
-        return new JsonResponse(['data' => array_map(fn (Workshop $w) => $w->toAdminArray() + ['waiting' => $this->waitlist->countWaiting($w)], $list)]);
+        return new JsonResponse(['enabled' => $this->content->isEnabled('workshops'),
+            'data' => array_map(fn (Workshop $w) => $w->toAdminArray() + ['waiting' => $this->waitlist->countWaiting($w)], $list)]);
     }
 
     #[Route('/api/admin/workshops', name: 'api_admin_workshops_create', methods: ['POST'])]
@@ -162,5 +173,13 @@ final class WorkshopController extends ApiController
         }
 
         return $order;
+    }
+
+    /** Ateliers désactivés : plus de page ni de réservation (les réservations déjà faites restent annulables depuis « Mon compte »). */
+    private function ensureEnabled(): void
+    {
+        if (!$this->content->isEnabled('workshops')) {
+            throw new NotFoundHttpException('Les ateliers ne sont pas proposés pour le moment.');
+        }
     }
 }
