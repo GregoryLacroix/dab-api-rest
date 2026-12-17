@@ -26,7 +26,7 @@ final class SiteContent
         // Galet de l'accueil : « animation » (galet qui se peint au scroll) ou « photos » (une photo par étape, dans la même forme de galet)
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
-        'features' => ['quotes' => true, 'agenda' => false, 'blog' => false], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
+        'features' => ['quotes' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
         'giftWrap' => ['enabled' => false, 'price' => 3.0],
         // Remise automatique selon le nombre de pièces au panier (pourcentage sur les articles) : le palier le plus haut atteint s'applique
@@ -274,6 +274,7 @@ final class SiteContent
                 'quotes' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'agenda' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'blog' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'customerPhotos' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

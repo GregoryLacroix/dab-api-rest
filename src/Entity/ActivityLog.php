@@ -78,6 +78,8 @@ class ActivityLog
         'api_admin_blog_create' => ['content', 'Article de blog créé'],
         'api_admin_blog_update' => ['content', 'Article de blog modifié'],
         'api_admin_blog_delete' => ['content', 'Article de blog supprimé'],
+        'api_admin_customer_photos_update' => ['content', 'Photo de client validée ou refusée'],
+        'api_admin_customer_photos_delete' => ['content', 'Photo de client supprimée'],
     ];
 
     public const CATEGORIES = [

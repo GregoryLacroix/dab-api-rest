@@ -580,3 +580,10 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Mise en forme simple du texte : `## Titre`, `### Sous-titre`, `**gras**`, `*italique*`, listes `- …`, liens `[texte](https://…)`, images `![description](https://…)` sur leur propre ligne.
 - Site : `/blog` et `/blog/{adresse}` (`/en/blog/…`), lien dans le pied de page, données structurées « BlogPosting », pages pré-rendues et listées dans le plan du site quand le blog est activé.
 - API : `GET /api/blog`, `GET /api/blog/{slug}` (public) ; `GET|POST /api/admin/blog`, `GET|PUT|DELETE /api/admin/blog/{id}` (admin).
+
+## « Vos galets chez vous » (photos des clients)
+
+- Back-office, page **Photos clients** : case « Afficher les photos de clients sur le site » (désactivée par défaut, `features.customerPhotos`), photos à valider / en ligne / refusées, boutons Valider, Refuser, Supprimer. Pastille dans le menu pour les photos à valider, e-mail à chaque nouvelle photo.
+- Envoi : clients connectés ayant passé commande (commande payée), une photo à la fois (8 Mo, JPEG/PNG/WebP, réduite et sans position GPS), galet acheté à associer (facultatif), petit mot, accord de publication obligatoire ; 5 photos en attente au maximum par client. Nom affiché : prénom et initiale.
+- Site : page `/vos-galets` (`/en/your-pebbles`) avec la galerie et le formulaire, encart sur l'accueil, photos du produit sur sa fiche (« Ils l'ont adopté »). Le client est prévenu par e-mail quand sa photo est en ligne, et peut la retirer depuis son compte ; ses photos sont supprimées avec son compte.
+- API : `GET /api/customer-photos` (public), `GET /api/customer-photos/mine`, `POST /api/customer-photos` (multipart), `DELETE /api/customer-photos/{id}` (client) ; `GET /api/admin/customer-photos`, `PATCH|DELETE /api/admin/customer-photos/{id}` (admin).

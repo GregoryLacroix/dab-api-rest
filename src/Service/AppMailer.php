@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\ContactMessage;
 use App\Entity\GiftCard;
 use App\Entity\Product;
+use App\Entity\CustomerPhoto;
 use App\Entity\Order;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
@@ -914,6 +915,43 @@ final class AppMailer
     }
 
     // Nouvel avis à modérer : prévient la boutique
+    /** « Vos galets chez vous » : nouvelle photo de client à valider */
+    public function sendCustomerPhotoNotification(CustomerPhoto $p, string $shopEmail): bool
+    {
+        $url = rtrim($this->frontendUrl, '/').'/admin/photos-clients';
+        $html = $this->layout('Nouvelle photo de client à valider',
+            '<p><strong>'.$this->e($p->getDisplayName()).'</strong> a partagé une photo'.($p->getProduct() ? ' de <strong>'.$this->e($p->getProduct()->getName()).'</strong>' : '').' :</p>'
+            .'<p><img src="'.$this->e($p->getImage()).'" alt="" style="max-width:100%;width:320px;border-radius:12px"></p>'
+            .($p->getCaption() ? '<p style="white-space:pre-line">« '.$this->e($p->getCaption()).' »</p>' : '')
+            .$this->button($url, 'Valider ou refuser la photo')
+            .'<p style="font-size:13px;color:#6b5f50">Elle ne sera visible sur le site qu’après votre validation.</p>');
+        $text = "Nouvelle photo de {$p->getDisplayName()}".($p->getProduct() ? ' ('.$p->getProduct()->getName().')' : '')." :\n{$p->getImage()}\n"
+            .($p->getCaption() ? "\n« {$p->getCaption()} »\n" : '')."\nValider ou refuser : $url\n";
+
+        return $this->send($shopEmail, 'Les galets d’Ambre', 'Nouvelle photo de client à valider', $text, $html);
+    }
+
+    /** Photo validée : remerciement au client, avec le lien vers la galerie */
+    public function sendCustomerPhotoApproved(CustomerPhoto $p): bool
+    {
+        $user = $p->getUser();
+        if ($user === null) {
+            return false;
+        }
+        $en = $p->getLang() === 'en';
+        $url = $this->siteUrl($p->getLang(), '/vos-galets', '/en/your-pebbles');
+        $html = $this->layout($en ? 'Your photo is online, thank you!' : 'Votre photo est en ligne, merci !',
+            '<p>'.($en ? 'Hello '.$this->e($p->getDisplayName()).', thank you for sharing your pebble in its new home: your photo now appears in the « Your pebbles at home » gallery.'
+                : 'Bonjour '.$this->e($p->getDisplayName()).', merci d’avoir partagé votre galet dans son nouveau foyer : votre photo apparaît maintenant dans la galerie « Vos galets chez vous ».').'</p>'
+            .$this->button($url, $en ? 'See the gallery' : 'Voir la galerie')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'You can delete it at any time from your account.' : 'Vous pouvez la supprimer à tout moment depuis votre compte.').'</p>');
+        $text = $en
+            ? "Hello {$p->getDisplayName()},\n\nThank you for sharing your pebble: your photo is now online.\n$url\n\nYou can delete it at any time from your account.\n"
+            : "Bonjour {$p->getDisplayName()},\n\nMerci d'avoir partagé votre galet : votre photo est maintenant en ligne.\n$url\n\nVous pouvez la supprimer à tout moment depuis votre compte.\n";
+
+        return $this->send($user->getEmail(), $user->getName(), $en ? 'Your photo is online' : 'Votre photo est en ligne', $text, $html);
+    }
+
     public function sendReviewNotification(Review $r, string $shopEmail): bool
     {
         $stars = str_repeat('★', $r->getRating()).str_repeat('☆', 5 - $r->getRating());

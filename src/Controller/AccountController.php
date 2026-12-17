@@ -10,6 +10,7 @@ use App\Repository\ApiTokenRepository;
 use App\Repository\ContactMessageRepository;
 use App\Repository\QuoteRequestRepository;
 use App\Repository\ReviewRepository;
+use App\Service\CustomerPhotoService;
 use App\Service\QuoteService;
 use App\Entity\QuoteRequest;
 use App\Repository\FavoriteRepository;
@@ -38,6 +39,7 @@ final class AccountController extends ApiController
         private readonly ContactMessageRepository $messages,
         private readonly QuoteRequestRepository $quotes,
         private readonly QuoteService $quoteService,
+        private readonly CustomerPhotoService $customerPhotos,
         private readonly ApiTokenRepository $tokens,
         private readonly UserPasswordHasherInterface $hasher,
         private readonly OAuthIdentityRepository $identities,
@@ -132,6 +134,7 @@ final class AccountController extends ApiController
         // Demandes de devis et leurs photos supprimées ; celles dont l'acompte est réglé sont conservées (pièce comptable, comme les commandes)
         $this->quoteService->purge(array_values(array_filter($this->quotes->findByEmail($user->getEmail()), static fn (QuoteRequest $q) => $q->getDepositPaidAt() === null && $q->getBalancePaidAt() === null)));
         $this->reviews->deleteForUser($user);
+        $this->customerPhotos->deleteForUser($user); // photos « Vos galets chez vous » et leurs fichiers
         $this->favorites->deleteForUser($user);
         $this->orders->detachUser($user);
         $this->tokens->deleteForUser($user);
