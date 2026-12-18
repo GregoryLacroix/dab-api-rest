@@ -27,8 +27,42 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
+        // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
+        'giftFinder' => [
+            'title' => 'Trouver le cadeau idéal', 'titleEn' => 'Find the perfect gift',
+            'intro' => 'Quelques questions, et je vous propose les galets qui feront plaisir.', 'introEn' => 'A few questions, and I will suggest the pebbles that will delight them.',
+            'askBudget' => true, 'askPersonalized' => true,
+            'questions' => [
+                ['label' => 'Pour qui est ce cadeau ?', 'labelEn' => 'Who is the gift for?', 'answers' => [
+                    ['label' => 'Un enfant', 'labelEn' => 'A child', 'emoji' => '🧒', 'categories' => [], 'keywords' => 'enfant, licorne, dinosaure, animal, prénom'],
+                    ['label' => 'Une maman, une mamie', 'labelEn' => 'A mum or grandma', 'emoji' => '💐', 'categories' => [], 'keywords' => 'maman, mamie, fleur, cœur'],
+                    ['label' => 'Un papa, un papi', 'labelEn' => 'A dad or grandpa', 'emoji' => '🧔', 'categories' => [], 'keywords' => 'papa, papi, mer, bateau, nature'],
+                    ['label' => 'Un couple', 'labelEn' => 'A couple', 'emoji' => '💑', 'categories' => [], 'keywords' => 'amour, cœur, couple, mariage'],
+                    ['label' => 'Un ou une amie', 'labelEn' => 'A friend', 'emoji' => '🤝', 'categories' => [], 'keywords' => 'ami, amitié, humour, message'],
+                    ['label' => 'Une maîtresse, un collègue', 'labelEn' => 'A teacher or colleague', 'emoji' => '🍎', 'categories' => [], 'keywords' => 'maîtresse, merci, école, bureau'],
+                    ['label' => 'Moi-même !', 'labelEn' => 'Myself!', 'emoji' => '😊', 'categories' => [], 'keywords' => ''],
+                ]],
+                ['label' => 'Pour quelle occasion ?', 'labelEn' => 'What is the occasion?', 'answers' => [
+                    ['label' => 'Un anniversaire', 'labelEn' => 'A birthday', 'emoji' => '🎂', 'categories' => [], 'keywords' => 'anniversaire, prénom, fête'],
+                    ['label' => 'Noël', 'labelEn' => 'Christmas', 'emoji' => '🎄', 'categories' => [], 'keywords' => 'noël, sapin, hiver, renne, neige'],
+                    ['label' => 'Une naissance', 'labelEn' => 'A new baby', 'emoji' => '👶', 'categories' => [], 'keywords' => 'naissance, bébé, prénom'],
+                    ['label' => 'Un mariage', 'labelEn' => 'A wedding', 'emoji' => '💍', 'categories' => [], 'keywords' => 'mariage, amour, cœur'],
+                    ['label' => 'Fête des mères ou des pères', 'labelEn' => 'Mother’s or Father’s Day', 'emoji' => '💝', 'categories' => [], 'keywords' => 'maman, papa, mamie, papi, fête'],
+                    ['label' => 'Dire merci', 'labelEn' => 'To say thank you', 'emoji' => '🙏', 'categories' => [], 'keywords' => 'merci, maîtresse'],
+                    ['label' => 'Juste pour faire plaisir', 'labelEn' => 'Just because', 'emoji' => '✨', 'categories' => [], 'keywords' => ''],
+                ]],
+                ['label' => 'Qu’est-ce qui lui plaît ?', 'labelEn' => 'What do they love?', 'answers' => [
+                    ['label' => 'Les animaux', 'labelEn' => 'Animals', 'emoji' => '🦊', 'categories' => [], 'keywords' => 'animal, chat, chien, renard, hibou, oiseau, coccinelle'],
+                    ['label' => 'Les fleurs et la nature', 'labelEn' => 'Flowers and nature', 'emoji' => '🌸', 'categories' => [], 'keywords' => 'fleur, feuille, arbre, nature, papillon'],
+                    ['label' => 'La mer', 'labelEn' => 'The seaside', 'emoji' => '🌊', 'categories' => [], 'keywords' => 'mer, plage, poisson, bateau, coquillage, phare'],
+                    ['label' => 'Les mandalas et motifs', 'labelEn' => 'Mandalas and patterns', 'emoji' => '🌀', 'categories' => [], 'keywords' => 'mandala, motif, zen, géométrique'],
+                    ['label' => 'Les messages et l’humour', 'labelEn' => 'Messages and humour', 'emoji' => '💬', 'categories' => [], 'keywords' => 'message, texte, citation, humour'],
+                    ['label' => 'Les couleurs vives', 'labelEn' => 'Bright colours', 'emoji' => '🌈', 'categories' => [], 'keywords' => 'couleur, arc-en-ciel, coloré, vif'],
+                ]],
+            ],
+        ],
         'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
         'referral' => ['percent' => 10, 'minOrder' => 30, 'reward' => 5], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
@@ -264,6 +298,30 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'giftFinder' => new Assert\Collection(fields: [
+                'title' => $opt(80), 'titleEn' => $opt(80), 'intro' => $opt(300), 'introEn' => $opt(300),
+                'askBudget' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'askPersonalized' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'questions' => new Assert\Sequentially([
+                    new Assert\Type('array', message: 'Liste attendue.'),
+                    new Assert\Count(min: 1, max: 5, minMessage: 'Au moins une question.', maxMessage: '5 questions au maximum.'),
+                    new Assert\All(constraints: [new Assert\Collection(fields: [
+                        'label' => $text(120), 'labelEn' => $opt(120),
+                        'answers' => new Assert\Sequentially([
+                            new Assert\Type('array', message: 'Liste attendue.'),
+                            new Assert\Count(min: 2, max: 8, minMessage: 'Au moins 2 réponses par question.', maxMessage: '8 réponses au maximum par question.'),
+                            new Assert\All(constraints: [new Assert\Collection(fields: [
+                                'label' => $text(60), 'labelEn' => $opt(60), 'emoji' => $opt(16), 'keywords' => $opt(300),
+                                'categories' => new Assert\Sequentially([
+                                    new Assert\Type('array', message: 'Liste attendue.'),
+                                    new Assert\Count(max: 30),
+                                    new Assert\All(constraints: [new Assert\Type('string', message: 'Catégorie invalide.')]),
+                                ]),
+                            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
+                        ]),
+                    ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
+                ]),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'certificate' => new Assert\Collection(fields: [
                 'technique' => $opt(400), 'signature' => $opt(60),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
@@ -298,6 +356,7 @@ final class SiteContent
                 'referral' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'travelers' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'certificates' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'giftFinder' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

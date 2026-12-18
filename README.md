@@ -607,3 +607,11 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Un certificat par pièce vendue, créé automatiquement au paiement : numéro `2026-0042`, code de vérification à 8 caractères, nom et photo de la pièce, personnalisation, propriétaire (prénom et initiale), date. Lien dans l'e-mail d'expédition et dans « Mon compte ».
 - Page publique `/certificat/{code}` (`/en/certificate/{code}`), imprimable, qui permet à quiconque de vérifier l'authenticité d'une pièce.
 - API : `GET /api/certificates/{code}` (public), `GET /api/auth/me/certificates` (client) ; `GET /api/admin/certificates`, `PUT /api/admin/certificates/{id}`, `POST /api/admin/certificates/issue` (admin).
+
+## Trouveur de cadeau
+
+Activable dans le back-office (`features.giftFinder`, désactivé par défaut). Les questions sont dans le contenu du site (`giftFinder` de `SiteContent` : 1 à 5 questions, 2 à 8 réponses chacune ; chaque réponse est reliée à des catégories et/ou à des mots-clés), plus deux questions intégrées facultatives : le budget et la personnalisation au prénom.
+
+- `POST /api/gift-finder` `{ picks: [indice | null…], budget: 'u15'|'15-30'|'30-50'|'50+'|null, personalized: bool }` → `{ enabled, fallback, data: [produits] }`.
+- Calcul (`GiftFinderService`) : seules les pièces publiées et en stock, dans le budget (prix personnalisation comprise) ; par réponse choisie, +3 si la catégorie est reliée, +2 pour le premier mot-clé trouvé au début d'un mot du nom, de la description ou de la catégorie (+1 par mot-clé suivant, 2 au plus). Les 6 meilleures. Aucune pièce ne marque de point : `fallback: true` et les dernières créations du budget.
+- Aucune table : pas de migration.
