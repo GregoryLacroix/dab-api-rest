@@ -6,6 +6,7 @@ use App\Entity\ContactMessage;
 use App\Entity\GiftCard;
 use App\Entity\Product;
 use App\Entity\CustomerPhoto;
+use App\Repository\CertificateRepository;
 use App\Entity\Order;
 use App\Entity\PebbleSighting;
 use App\Entity\QuoteRequest;
@@ -37,6 +38,7 @@ final class AppMailer
         #[Autowire('%env(MAIL_FROM)%')] private readonly string $from,
         #[Autowire('%env(FRONTEND_URL)%')] private readonly string $frontendUrl,
         private readonly RequestStack $requests,
+        private readonly ?CertificateRepository $certificates = null,
     ) {
     }
     /** Alertes de sécurité envoyées au titulaire du compte : [objet, phrase principale], en français et en anglais. */
@@ -603,6 +605,7 @@ final class AppMailer
         $url = (string) $order->getTrackingUrl();
         $ref = $order->getReference();
         $colon = $en ? ':' : ' :';
+        [$certHtml, $certText] = $this->certificateLinks($order, $lang);
 
         $track = '';
         $trackText = '';
@@ -620,10 +623,12 @@ final class AppMailer
                 : 'Bonjour '.$this->e($order->getCustomerName()).', votre commande <strong>'.$ref.'</strong> vient d’être expédiée.').'</p>'.$track
             .'<table style="border-collapse:collapse;font-size:15px">'.$lines.'</table>'
             .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.$addressTitle.'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
+            .$certHtml
             .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is carefully packed. A problem on delivery? Simply reply to this e-mail.' : 'Chaque galet est emballé avec soin. Un problème à la réception ? Répondez simplement à cet e-mail.').'</p>');
         $text = ($en ? "Hello {$order->getCustomerName()},\n\nYour order $ref has just been shipped.\n\n" : "Bonjour {$order->getCustomerName()},\n\nVotre commande $ref vient d'être expédiée.\n\n")
             ."$trackText\n$textLines"
-            .($address === [] ? '' : "\n$addressTitle".($en ? ':' : ' :')."\n".implode("\n", $address)."\n");
+            .($address === [] ? '' : "\n$addressTitle".($en ? ':' : ' :')."\n".implode("\n", $address)."\n")
+            .$certText;
 
         return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $en ? "Your order $ref has shipped" : "Votre commande $ref est expédiée", $text, $html);
     }
@@ -849,6 +854,27 @@ final class AppMailer
     }
 
     /** @return string[] */
+    /**
+     * Liens vers les certificats d'authenticité de la commande (e-mail d'expédition), s'il y en a.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function certificateLinks(Order $order, string $lang): array
+    {
+        $list = array_filter($this->certificates?->forOrder($order->getReference()) ?? [], static fn ($c) => !$c->isRevoked());
+        if ($list === []) {
+            return ['', ''];
+        }
+        $en = $lang === 'en';
+        $links = array_map(fn ($c) => [$c->getPieceName().' — n° '.$c->getNumber(), $this->siteUrl($lang, '/certificat/', '/en/certificate/').$c->getCode()], $list);
+        $title = $en ? 'Certificate of authenticity' : (\count($list) > 1 ? 'Vos certificats d’authenticité' : 'Votre certificat d’authenticité');
+
+        return [
+            '<p style="margin-top:20px"><strong>'.$title.'</strong><br>'.implode('<br>', array_map(fn ($l) => '<a href="'.$this->e($l[1]).'">'.$this->e($l[0]).'</a>', $links)).'</p>',
+            "\n$title".($en ? ':' : ' :')."\n".implode("\n", array_map(static fn ($l) => $l[0].' : '.$l[1], $links))."\n",
+        ];
+    }
+
     /** Titre et lignes du bloc « livraison » : point relais choisi, sinon adresse saisie chez Stripe. @return array{0: string, 1: string[]} */
     private function delivery(Order $order, bool $en): array
     {

@@ -600,3 +600,10 @@ Base : migration `Version20261214140000` (table `return_request`, colonne `shop_
 - Site : page `/galets-voyageurs` (`/en/travelling-pebbles`) avec la règle du jeu, la carte de tous les voyages et la liste des galets ; page d'un galet `/galet-voyageur/{code}` (lien du QR code) avec son histoire, sa carte, les kilomètres parcourus (à vol d'oiseau), le carnet de voyage et le formulaire « J'ai trouvé ce galet » (prénom, lieu, position du téléphone facultative et arrondie à ~1 km, petit mot, photo facultative publiée après validation).
 - Carte : Leaflet et fonds OpenStreetMap, chargés seulement sur ces pages.
 - API : `GET /api/travelers`, `GET /api/travelers/{code}`, `POST /api/travelers/{code}/sightings` (public, multipart) ; `GET|POST /api/admin/travelers`, `PUT|DELETE /api/admin/travelers/{id}`, `GET /api/admin/travelers/sightings`, `PATCH|DELETE /api/admin/travelers/sightings/{id}` (admin).
+
+## Certificats d'authenticité
+
+- Back-office, page **Certificats** : case « Délivrer des certificats d'authenticité » (désactivé par défaut, `features.certificates`), réglages (technique indiquée par défaut, signature), liste avec recherche, modification (histoire de la pièce, technique, propriétaire, annulation), **carte à imprimer** avec QR code pour le colis, et création des certificats d'une commande déjà payée.
+- Un certificat par pièce vendue, créé automatiquement au paiement : numéro `2026-0042`, code de vérification à 8 caractères, nom et photo de la pièce, personnalisation, propriétaire (prénom et initiale), date. Lien dans l'e-mail d'expédition et dans « Mon compte ».
+- Page publique `/certificat/{code}` (`/en/certificate/{code}`), imprimable, qui permet à quiconque de vérifier l'authenticité d'une pièce.
+- API : `GET /api/certificates/{code}` (public), `GET /api/auth/me/certificates` (client) ; `GET /api/admin/certificates`, `PUT /api/admin/certificates/{id}`, `POST /api/admin/certificates/issue` (admin).

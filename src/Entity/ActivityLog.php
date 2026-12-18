@@ -85,6 +85,8 @@ class ActivityLog
         'api_admin_travelers_delete' => ['content', 'Galet voyageur supprimé'],
         'api_admin_traveler_sightings_update' => ['content', 'Découverte de galet voyageur modérée'],
         'api_admin_traveler_sightings_delete' => ['content', 'Découverte de galet voyageur supprimée'],
+        'api_admin_certificates_update' => ['orders', 'Certificat d’authenticité modifié'],
+        'api_admin_certificates_issue' => ['orders', 'Certificats d’authenticité créés pour une commande'],
     ];
 
     public const CATEGORIES = [

@@ -26,6 +26,7 @@ final class PaymentService
         private readonly AppMailer $mailer,
         private readonly InvoiceService $invoices,
         private readonly ReferralService $referral,
+        private readonly CertificateService $certificates,
         private readonly StockService $stock,
         private readonly DiscountService $discounts,
         private readonly GiftCardService $giftCards,
@@ -261,6 +262,11 @@ final class PaymentService
             $this->referral->rewardFor($order); // commande d'un filleul : bon d'achat pour le parrain
         } catch (\Throwable $e) {
             $this->logger->error('Parrainage : bon d’achat non créé ('.$e->getMessage().')', ['order' => $order->getReference()]);
+        }
+        try {
+            $this->certificates->issueForOrder($order); // certificats d'authenticité (si l'option est activée)
+        } catch (\Throwable $e) {
+            $this->logger->error('Certificats d’authenticité non créés ('.$e->getMessage().')', ['order' => $order->getReference()]);
         }
 
         // La facture est jointe à l'e-mail de confirmation ; si elle ne peut pas être générée, le message part quand même sans pièce jointe

@@ -27,7 +27,9 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false],
+        // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
+        'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
         'referral' => ['percent' => 10, 'minOrder' => 30, 'reward' => 5], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
@@ -262,6 +264,9 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'certificate' => new Assert\Collection(fields: [
+                'technique' => $opt(400), 'signature' => $opt(60),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'referral' => new Assert\Collection(fields: [
                 'percent' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 %.')],
                 'minOrder' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 0, max: 500, notInRangeMessage: 'Entre 0 et 500 €.')],
@@ -292,6 +297,7 @@ final class SiteContent
                 'customerPhotos' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'referral' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'travelers' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'certificates' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
