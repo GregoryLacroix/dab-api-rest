@@ -27,7 +27,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
         'referral' => ['percent' => 10, 'minOrder' => 30, 'reward' => 5], // agenda : page « Agenda » et encart « Prochain marché » de l'accueil
         // Emballage cadeau : option au panier (prix en euros, TTC) avec petit message joint
@@ -154,7 +154,12 @@ final class SiteContent
     /** @param array<string, mixed> $input clés de premier niveau à remplacer ; les autres sont conservées */
     public function update(array $input): array
     {
-        $content = array_replace($this->get(), $input);
+        $current = $this->get();
+        $content = array_replace($current, $input);
+        // Options du site : on ne remplace que celles envoyées (une page qui ne connaît pas encore une option ne la perd pas)
+        if (\is_array($input['features'] ?? null)) {
+            $content['features'] = array_replace($current['features'], $input['features']);
+        }
         $this->validator->check($content, self::constraint());
         $this->store($content);
 
@@ -286,6 +291,7 @@ final class SiteContent
                 'blog' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'customerPhotos' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'referral' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'travelers' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

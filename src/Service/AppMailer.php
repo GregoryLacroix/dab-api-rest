@@ -7,6 +7,7 @@ use App\Entity\GiftCard;
 use App\Entity\Product;
 use App\Entity\CustomerPhoto;
 use App\Entity\Order;
+use App\Entity\PebbleSighting;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
 use App\Entity\Subscriber;
@@ -932,6 +933,23 @@ final class AppMailer
             ."Votre bon d'achat de $amount : {$card->getCode()}\n".($expires ? "Valable jusqu'au $expires.\n" : '')."\nBoutique : $url\n";
 
         return $this->send($referrer->getEmail(), $referrer->getName(), 'Merci pour votre parrainage : votre bon d’achat de '.$amount, $text, $html);
+    }
+
+    /** Galet voyageur trouvé : prévient l'atelier (photo éventuelle à valider) */
+    public function sendPebbleSighting(PebbleSighting $s, string $shopEmail): bool
+    {
+        $p = $s->getPebble();
+        $url = rtrim($this->frontendUrl, '/').'/admin/galets-voyageurs';
+        $photo = $s->getPhoto() !== null;
+        $html = $this->layout('Galet voyageur trouvé : '.$p->getName(),
+            '<p><strong>'.$this->e($s->getFinderName()).'</strong> a trouvé <strong>'.$this->e($p->getName()).'</strong> ('.$p->getCode().') à <strong>'.$this->e($s->getCity()).'</strong>.</p>'
+            .($s->getMessage() ? '<p style="white-space:pre-line">« '.$this->e($s->getMessage()).' »</p>' : '')
+            .($photo ? '<p><img src="'.$this->e((string) $s->getPhoto()).'" alt="" style="max-width:100%;width:320px;border-radius:12px"></p><p>La photo sera visible après votre validation.</p>' : '')
+            .$this->button($url, $photo ? 'Valider la photo' : 'Voir dans le back-office'));
+        $text = "{$s->getFinderName()} a trouvé {$p->getName()} ({$p->getCode()}) à {$s->getCity()}.\n".($s->getMessage() ? "\n« {$s->getMessage()} »\n" : '')
+            .($photo ? "\nPhoto à valider : {$s->getPhoto()}\n" : '')."\n$url\n";
+
+        return $this->send($shopEmail, 'Les galets d’Ambre', '[Galet voyageur] '.$p->getName().' trouvé à '.$s->getCity(), $text, $html);
     }
 
     /** « Vos galets chez vous » : nouvelle photo de client à valider */

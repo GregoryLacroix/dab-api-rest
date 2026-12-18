@@ -80,6 +80,11 @@ class ActivityLog
         'api_admin_blog_delete' => ['content', 'Article de blog supprimé'],
         'api_admin_customer_photos_update' => ['content', 'Photo de client validée ou refusée'],
         'api_admin_customer_photos_delete' => ['content', 'Photo de client supprimée'],
+        'api_admin_travelers_create' => ['content', 'Galet voyageur créé'],
+        'api_admin_travelers_update' => ['content', 'Galet voyageur modifié'],
+        'api_admin_travelers_delete' => ['content', 'Galet voyageur supprimé'],
+        'api_admin_traveler_sightings_update' => ['content', 'Découverte de galet voyageur modérée'],
+        'api_admin_traveler_sightings_delete' => ['content', 'Découverte de galet voyageur supprimée'],
     ];
 
     public const CATEGORIES = [
