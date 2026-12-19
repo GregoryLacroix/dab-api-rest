@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Repository\CertificateRepository;
 use App\Repository\OrderRepository;
 use App\Service\CertificateService;
+use App\Service\ProgressService;
 use App\Service\ValidationFailedException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\Pagination\Paginator;
@@ -26,6 +27,7 @@ final class CertificateController extends ApiController
         private readonly CertificateService $service,
         private readonly OrderRepository $orders,
         private readonly EntityManagerInterface $em,
+        private readonly ProgressService $progress,
     ) {
     }
 
@@ -38,7 +40,11 @@ final class CertificateController extends ApiController
             throw new NotFoundHttpException('Certificat introuvable.');
         }
 
-        return new JsonResponse($c->toPublicArray() + ['signature' => $this->service->settings()['signature']], 200, ['Cache-Control' => 'no-cache']);
+        return new JsonResponse($c->toPublicArray() + [
+            'signature' => $this->service->settings()['signature'],
+            // Making-of : photos du carnet de suivi de la commande (si les carnets sont activés), sauf certificat annulé
+            'makingOf' => $c->isRevoked() ? [] : $this->progress->makingOf($c->getOrderRef()),
+        ], 200, ['Cache-Control' => 'no-cache']);
     }
 
     // « Mon compte » : certificats des commandes du client

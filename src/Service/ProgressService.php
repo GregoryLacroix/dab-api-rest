@@ -80,6 +80,29 @@ final class ProgressService
         return $order !== null ? $this->books->forOrder($order) : $this->books->forQuote($quote);
     }
 
+    /**
+     * « Making-of » pour la page publique du certificat d'authenticité : les photos du carnet de la commande,
+     * avec l'étape et la date seulement (les petits mots s'adressent au client : ils restent dans son carnet).
+     *
+     * @return list<array{step: string, image: string, createdAt: string}>
+     */
+    public function makingOf(?string $orderRef): array
+    {
+        if ($orderRef === null || !$this->isEnabled()) {
+            return [];
+        }
+        try {
+            $book = $this->find($orderRef);
+        } catch (ValidationFailedException) {
+            return []; // commande supprimée ou remboursée entre-temps
+        }
+        $photos = array_filter($book?->getEntries() ?? [], static fn (ProgressEntry $e) => $e->getImage() !== null);
+
+        return array_values(array_map(static fn (ProgressEntry $e) => [
+            'step' => $e->getStep(), 'image' => (string) $e->getImage(), 'createdAt' => $e->getCreatedAt()->format(\DATE_ATOM),
+        ], $photos));
+    }
+
     /** Ajoute une étape (le carnet est créé s'il n'existe pas) ; e-mail au client si $notify */
     public function addEntry(string $ref, array $d, ?UploadedFile $file, bool $notify): ProgressEntry
     {
