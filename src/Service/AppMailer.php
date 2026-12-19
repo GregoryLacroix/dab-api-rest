@@ -9,6 +9,7 @@ use App\Entity\CustomerPhoto;
 use App\Repository\CertificateRepository;
 use App\Entity\Order;
 use App\Entity\PebbleSighting;
+use App\Entity\ProgressEntry;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
 use App\Entity\Subscriber;
@@ -976,6 +977,42 @@ final class AppMailer
             .($photo ? "\nPhoto à valider : {$s->getPhoto()}\n" : '')."\n$url\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Galet voyageur] '.$p->getName().' trouvé à '.$s->getCity(), $text, $html);
+    }
+
+    /** Carnet de suivi : nouvelle étape de fabrication, avec la photo et le lien vers le carnet */
+    public function sendProgressEntry(ProgressEntry $entry): bool
+    {
+        $book = $entry->getBook();
+        $en = $book->getLang() === 'en';
+        $labels = $en
+            ? ['sketch' => '✏️ Sketch', 'paint' => '🎨 Painting', 'posca' => '✨ Posca details', 'varnish' => '🛡️ Varnish', 'ready' => '📦 Ready to go', 'note' => '💬 A little note']
+            : ['sketch' => '✏️ Esquisse', 'paint' => '🎨 Peinture', 'posca' => '✨ Détails au Posca', 'varnish' => '🛡️ Vernis', 'ready' => '📦 Prêt à partir', 'note' => '💬 Un petit mot'];
+        $step = $labels[$entry->getStep()] ?? $entry->getStep();
+        $url = $this->siteUrl($book->getLang(), '/carnet/', '/en/progress/').$book->getToken();
+        $title = $en ? 'News from the workshop: '.$book->displayTitle() : 'Des nouvelles de l’atelier : '.$book->displayTitle();
+        $html = $this->layout($title,
+            '<p>'.($en ? 'Hello '.$this->e($book->getCustomerName()).', your creation is moving forward!' : 'Bonjour '.$this->e($book->getCustomerName()).', votre création avance !').'</p>'
+            .'<p style="font-size:18px;font-weight:bold;margin:16px 0 8px">'.$this->e($step).'</p>'
+            .($entry->getImage() !== null ? '<p><img src="'.$this->e($entry->getImage()).'" alt="" style="max-width:100%;width:420px;border-radius:12px"></p>' : '')
+            .($entry->getMessage() !== null ? '<p style="white-space:pre-line">« '.$this->e($entry->getMessage()).' »</p>' : '')
+            .$this->button($url, $en ? 'See my progress book' : 'Voir mon carnet de suivi')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Reference '.$book->getReference().'. You will receive an e-mail at each new step.' : 'Référence '.$book->getReference().'. Vous recevrez un e-mail à chaque nouvelle étape.').'</p>');
+        $text = ($en ? "Your creation is moving forward!
+
+" : "Votre création avance !
+
+").$step."
+"
+            .($entry->getMessage() !== null ? "
+« {$entry->getMessage()} »
+" : '').($entry->getImage() !== null ? "
+{$entry->getImage()}
+" : '')
+            ."
+".($en ? 'See my progress book: ' : 'Voir mon carnet de suivi : ').$url."
+";
+
+        return $this->send($book->getEmail(), $book->getCustomerName(), $title, $text, $html);
     }
 
     /** « Vos galets chez vous » : nouvelle photo de client à valider */

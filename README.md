@@ -615,3 +615,12 @@ Activable dans le back-office (`features.giftFinder`, désactivé par défaut). 
 - `POST /api/gift-finder` `{ picks: [indice | null…], budget: 'u15'|'15-30'|'30-50'|'50+'|null, personalized: bool }` → `{ enabled, fallback, data: [produits] }`.
 - Calcul (`GiftFinderService`) : seules les pièces publiées et en stock, dans le budget (prix personnalisation comprise) ; par réponse choisie, +3 si la catégorie est reliée, +2 pour le premier mot-clé trouvé au début d'un mot du nom, de la description ou de la catégorie (+1 par mot-clé suivant, 2 au plus). Les 6 meilleures. Aucune pièce ne marque de point : `fallback: true` et les dernières créations du budget.
 - Aucune table : pas de migration.
+
+## Carnet de suivi
+
+Activable dans le back-office (`features.progress`, désactivé par défaut). Journal de fabrication d'une commande payée (`CMD-…`) ou d'un devis (`DEV-…`) : des étapes (esquisse, peinture, Posca, vernis, prêt à partir, petit mot) avec une photo et/ou un message.
+
+- Tables `progress_book` (un carnet par commande ou devis, lien secret `token`) et `progress_entry` (migration `Version20261219160000`). Photos dans `public/uploads/progress` (réduites, sans position GPS).
+- Le carnet est créé à la première étape et disparaît quand sa dernière étape est supprimée.
+- Client : `GET /api/progress/{token}` (page `/carnet/{token}`, non référencée), `GET /api/auth/me/progress` (« Mon compte » : commandes du compte, devis si l'e-mail est vérifié). E-mail « Des nouvelles de l'atelier » à chaque étape si l'admin coche « Prévenir le client ».
+- Back-office : `GET /api/admin/progress`, `GET /api/admin/progress/lookup?ref=CMD-1042`, `POST /api/admin/progress/entries` (multipart : ref, step, message, notify, photo), `PUT|DELETE /api/admin/progress/entries/{id}`, `POST /api/admin/progress/entries/{id}/notify`, `PUT /api/admin/progress/{id}` (titre).

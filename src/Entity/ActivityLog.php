@@ -87,6 +87,11 @@ class ActivityLog
         'api_admin_traveler_sightings_delete' => ['content', 'Découverte de galet voyageur supprimée'],
         'api_admin_certificates_update' => ['orders', 'Certificat d’authenticité modifié'],
         'api_admin_certificates_issue' => ['orders', 'Certificats d’authenticité créés pour une commande'],
+        'api_admin_progress_entries_create' => ['orders', 'Étape ajoutée à un carnet de suivi'],
+        'api_admin_progress_entries_update' => ['orders', 'Étape d’un carnet de suivi modifiée'],
+        'api_admin_progress_entries_delete' => ['orders', 'Étape d’un carnet de suivi supprimée'],
+        'api_admin_progress_entries_notify' => ['orders', 'Carnet de suivi : e-mail renvoyé au client'],
+        'api_admin_progress_update' => ['orders', 'Carnet de suivi renommé'],
     ];
 
     public const CATEGORIES = [
