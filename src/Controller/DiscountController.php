@@ -94,7 +94,7 @@ final class DiscountController extends ApiController
         $name = \is_string($buyer['name'] ?? null) ? trim($buyer['name']) : '';
         $email = \is_string($buyer['email'] ?? null) ? mb_strtolower(trim($buyer['email'])) : '';
         if ($name === '' || mb_strlen($name) > 120) {
-            $err['buyer.name'] = 'Saisissez votre nom.';
+            $err['buyer.name'] = 'Saisissez votre prénom et votre nom.';
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || \strlen($email) > 180) {
             $err['buyer.email'] = 'Saisissez une adresse e-mail valide.';

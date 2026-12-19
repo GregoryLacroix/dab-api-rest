@@ -9,7 +9,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // name, email, phone, projectType, widthCm, heightCm, location, description, budget, desiredBy, consent, website, lang + photos[]
 final class QuoteInput
 {
-    #[Assert\NotBlank(message: 'Saisissez votre nom.')]
+    #[Assert\NotBlank(message: 'Saisissez votre prénom et votre nom.')]
     #[Assert\Length(max: 120, maxMessage: 'Le nom est trop long (120 caractères maximum).')]
     public string $name = '';
 

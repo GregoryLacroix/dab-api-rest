@@ -55,7 +55,7 @@ final class WorkshopService
 
         $errors = [];
         if ($name === '' || mb_strlen($name) > 120) {
-            $errors['customer.name'] = $en ? 'Please enter your name.' : 'Saisissez votre nom.';
+            $errors['customer.name'] = $en ? 'Please enter your first and last name.' : 'Saisissez votre prénom et votre nom.';
         }
         if (!filter_var($email, \FILTER_VALIDATE_EMAIL) || \strlen($email) > 180) {
             $errors['customer.email'] = $en ? 'Please enter a valid e-mail address.' : 'Saisissez une adresse e-mail valide.';
@@ -144,7 +144,7 @@ final class WorkshopService
         $seats = is_numeric($d['seats'] ?? null) ? (int) $d['seats'] : 1;
         $errors = [];
         if ($name === '' || mb_strlen($name) > 120) {
-            $errors['name'] = $en ? 'Please enter your name.' : 'Saisissez votre nom.';
+            $errors['name'] = $en ? 'Please enter your first and last name.' : 'Saisissez votre prénom et votre nom.';
         }
         if (!filter_var($email, \FILTER_VALIDATE_EMAIL) || \strlen($email) > 180) {
             $errors['email'] = $en ? 'Please enter a valid e-mail address.' : 'Saisissez une adresse e-mail valide.';

@@ -8,7 +8,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // Corps attendu = le formulaire de la page Contact : { name, email, subject, message, consent, website }
 final class ContactInput
 {
-    #[Assert\NotBlank(message: 'Saisissez votre nom.')]
+    #[Assert\NotBlank(message: 'Saisissez votre prénom et votre nom.')]
     #[Assert\Length(max: 120, maxMessage: 'Le nom est trop long (120 caractères maximum).')]
     public string $name = '';
 

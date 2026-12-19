@@ -8,7 +8,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 // Champs et messages = formulaire "Créer un compte" du React (name, email, password, confirm)
 final class RegisterInput
 {
-    #[Assert\NotBlank(message: 'Saisissez votre nom.')]
+    #[Assert\NotBlank(message: 'Saisissez votre prénom et votre nom.')]
     #[Assert\Length(max: 120, maxMessage: 'Le nom est trop long (120 caractères maximum).')]
     public string $name = '';
 
