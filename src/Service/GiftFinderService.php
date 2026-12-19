@@ -47,7 +47,7 @@ final class GiftFinderService
         }
 
         $range = self::BUDGETS[$budget ?? ''] ?? null;
-        $candidates = array_values(array_filter($this->products->findPublished(), static fn (Product $p) => $p->getStock() > 0
+        $candidates = array_values(array_filter($this->products->findPublished($this->content->isEnabled('mystery')), static fn (Product $p) => $p->getStock() > 0
             && ($range === null || ($p->getUnitCents() >= $range[0] && ($range[1] === null || $p->getUnitCents() < $range[1])))
             && (!$personalized || $p->hasCustomName())));
 

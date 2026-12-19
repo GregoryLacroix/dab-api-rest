@@ -27,7 +27,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -61,6 +61,20 @@ final class SiteContent
                     ['label' => 'Les messages et l’humour', 'labelEn' => 'Messages and humour', 'emoji' => '💬', 'categories' => [], 'keywords' => 'message, texte, citation, humour'],
                     ['label' => 'Les couleurs vives', 'labelEn' => 'Bright colours', 'emoji' => '🌈', 'categories' => [], 'keywords' => 'couleur, arc-en-ciel, coloré, vif'],
                 ]],
+            ],
+        ],
+        // Galet mystère : thèmes proposés sur la fiche des produits « mystère », texte d'explication, précision libre du client
+        'mystery' => [
+            'intro' => 'Choisissez un thème, je peins votre galet selon mon inspiration du moment : vous découvrez le motif en ouvrant le colis !',
+            'introEn' => 'Pick a theme and I will paint your pebble as inspiration strikes: you discover the design when you open the parcel!',
+            'askNote' => true,
+            'themes' => [
+                ['label' => 'Animaux', 'labelEn' => 'Animals', 'emoji' => '🦊'],
+                ['label' => 'Fleurs et nature', 'labelEn' => 'Flowers and nature', 'emoji' => '🌸'],
+                ['label' => 'La mer', 'labelEn' => 'The seaside', 'emoji' => '🌊'],
+                ['label' => 'Mandalas', 'labelEn' => 'Mandalas', 'emoji' => '🌀'],
+                ['label' => 'Noël et hiver', 'labelEn' => 'Christmas and winter', 'emoji' => '🎄'],
+                ['label' => 'Surprise totale', 'labelEn' => 'Total surprise', 'emoji' => '✨'],
             ],
         ],
         'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
@@ -322,6 +336,17 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ]),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'mystery' => new Assert\Collection(fields: [
+                'intro' => $opt(400), 'introEn' => $opt(400),
+                'askNote' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'themes' => new Assert\Sequentially([
+                    new Assert\Type('array', message: 'Liste attendue.'),
+                    new Assert\Count(min: 1, max: 12, minMessage: 'Au moins un thème.', maxMessage: '12 thèmes au maximum.'),
+                    new Assert\All(constraints: [new Assert\Collection(fields: [
+                        'label' => $text(40), 'labelEn' => $opt(40), 'emoji' => $opt(16),
+                    ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
+                ]),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'certificate' => new Assert\Collection(fields: [
                 'technique' => $opt(400), 'signature' => $opt(60),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
@@ -358,6 +383,7 @@ final class SiteContent
                 'certificates' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'giftFinder' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'progress' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'mystery' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

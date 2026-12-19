@@ -27,6 +27,9 @@ class ProductRepository extends ServiceEntityRepository
             'price_desc' => $qb->orderBy('p.priceCents', 'DESC')->addOrderBy('p.id', 'ASC'),
             default => $qb->orderBy('p.id', 'ASC'),
         };
+        if (!empty($options['noMystery'])) {
+            $qb->andWhere('p.mystery = false');
+        }
         if (!empty($options['available'])) {
             $qb->andWhere('p.stock > 0');
         }
@@ -52,7 +55,7 @@ class ProductRepository extends ServiceEntityRepository
      */
     public function findRelated(Product $product, int $limit = 4): array
     {
-        $base = fn () => $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')
+        $base = fn () => $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')->andWhere('p.mystery = false')
             ->andWhere('p.id <> :id')->setParameter('id', $product->getId())->orderBy('p.id', 'DESC');
 
         $same = $base()->andWhere('IDENTITY(p.category) = :cat')->setParameter('cat', $product->getCategory()->getId())
@@ -61,7 +64,7 @@ class ProductRepository extends ServiceEntityRepository
             return $same;
         }
         $exclude = array_merge([$product->getId()], array_map(static fn (Product $p) => $p->getId(), $same));
-        $others = $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')
+        $others = $this->createQueryBuilder('p')->where('p.published = true')->andWhere('p.stock > 0')->andWhere('p.mystery = false')
             ->andWhere('p.id NOT IN (:ex)')->setParameter('ex', $exclude)->orderBy('p.id', 'DESC')
             ->setMaxResults($limit - \count($same))->getQuery()->getResult();
 
@@ -69,9 +72,9 @@ class ProductRepository extends ServiceEntityRepository
     }
 
     /** @return Product[] */
-    public function findPublished(): array
+    public function findPublished(bool $withMystery = true): array
     {
-        return $this->search(null, null, true)->getQuery()->getResult();
+        return $this->search(null, null, true, ['noMystery' => !$withMystery])->getQuery()->getResult();
     }
 
     /**

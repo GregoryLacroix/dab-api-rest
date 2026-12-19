@@ -69,6 +69,10 @@ final class CertificateService
                 }
             }
             $custom = \is_array($item['custom'] ?? null) ? (($item['custom']['summary'] ?? '') ?: null) : null;
+            // Galet mystère : la précision du client (souvent personnelle) ne va pas sur le certificat public
+            if ($custom !== null && !empty($item['custom']['note'])) {
+                $custom = trim((string) preg_replace('/ · (Précision|Note) : .*$/u', '', $custom)) ?: null;
+            }
             for ($n = 0; $n < max(1, (int) ($item['qty'] ?? 1)); ++$n) {
                 $cert = new Certificate($this->newCode(), sprintf('%s-%04d', $year, ++$seq), $order, (int) $index, (string) $item['name'],
                     $productId, $image, $custom === null ? null : mb_substr($custom, 0, 200), $owner, $technique);

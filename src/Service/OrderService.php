@@ -162,13 +162,14 @@ final class OrderService
         $en = $locale === 'en';
         $name = $custom['name'] ?? null;
         $color = $custom['color'] ?? null;
+        $mystery = $this->mystery($product, $custom, $en, $index); // galet mystère : thème choisi (+ précision)
 
         if (!$product->isCustomizable()) {
             if ($name !== null || $color !== null) {
                 throw new ValidationFailedException(["items.$index.custom" => 'Ce produit n’est pas personnalisable.']);
             }
 
-            return [0, null];
+            return $mystery === null ? [0, null] : [0, ['name' => null, 'color' => null] + $mystery];
         }
 
         $errors = [];
@@ -213,6 +214,56 @@ final class OrderService
             $parts[] = ($en ? 'Colour: ' : 'Couleur : ').$colorLabel;
         }
 
-        return [$product->getCustomSurchargeCents(), ['name' => $name, 'color' => $color, 'summary' => implode(' · ', $parts)]];
+        if ($mystery !== null) {
+            $parts[] = $mystery['summary'];
+            unset($mystery['summary']);
+        }
+
+        return [$product->getCustomSurchargeCents(), ['name' => $name, 'color' => $color] + ($mystery ?? []) + ['summary' => implode(' · ', $parts)]];
+    }
+
+    /**
+     * Galet mystère : le thème doit être l'un de ceux du back-office (enregistré avec son nom français), la précision est libre.
+     *
+     * @return ?array{theme: string, note: ?string, summary: string}
+     */
+    private function mystery(Product $product, array $custom, bool $en, int $index): ?array
+    {
+        $theme = $custom['theme'] ?? null;
+        $note = $custom['note'] ?? null;
+        if (!$product->isMystery()) {
+            if ($theme !== null || $note !== null) {
+                throw new ValidationFailedException(["items.$index.custom" => 'Ce produit n’est pas un galet mystère.']);
+            }
+
+            return null;
+        }
+        if (!$this->content->isEnabled('mystery')) {
+            throw new ValidationFailedException(["items.$index.productId" => 'Ce produit n’est plus disponible.']);
+        }
+        $settings = $this->content->get()['mystery'] ?? [];
+        $found = null;
+        foreach ($settings['themes'] ?? [] as $t) {
+            if ($theme !== null && (mb_strtolower($theme) === mb_strtolower($t['label']) || mb_strtolower($theme) === mb_strtolower($t['labelEn'] ?? ''))) {
+                $found = $t;
+                break;
+            }
+        }
+        $errors = [];
+        if ($found === null) {
+            $errors["items.$index.custom.theme"] = $theme === null ? 'Choisissez un thème.' : 'Ce thème n’est pas proposé.';
+        }
+        if (empty($settings['askNote'])) {
+            $note = null;
+        } elseif ($note !== null && mb_strlen($note) > 150) {
+            $errors["items.$index.custom.note"] = 'La précision est trop longue (150 caractères maximum).';
+        }
+        if ($errors !== []) {
+            throw new ValidationFailedException($errors);
+        }
+        $label = $en && !empty($found['labelEn']) ? $found['labelEn'] : $found['label'];
+        $summary = ($en ? 'Mystery theme: ' : 'Thème mystère : ').$label.($note !== null ? ($en ? ' · Note: ' : ' · Précision : ').$note : '');
+
+        return ['theme' => $found['label'], 'note' => $note, 'summary' => $summary];
     }
 }

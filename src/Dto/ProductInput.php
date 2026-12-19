@@ -62,6 +62,9 @@ final class ProductInput
     #[Assert\Range(min: 0, max: 500, notInRangeMessage: 'Supplément invalide (de 0 à 500 €).')]
     public float $customSurcharge = 0.0;
 
+    // Galet mystère : le client choisit un thème parmi ceux du back-office
+    public bool $mystery = false;
+
     /** @var array<int, mixed> */
     public array $images = [];
 
@@ -83,6 +86,7 @@ final class ProductInput
         }
 
         $in->customName = filter_var($d['customName'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $in->mystery = filter_var($d['mystery'] ?? false, FILTER_VALIDATE_BOOLEAN);
         foreach (is_array($d['customColors'] ?? null) ? array_slice($d['customColors'], 0, 12) : [] as $c) {
             $fr = is_array($c) ? ($c['fr'] ?? null) : $c;
             $en = is_array($c) ? ($c['en'] ?? null) : null;

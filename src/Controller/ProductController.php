@@ -9,6 +9,7 @@ use App\Entity\Product;
 use App\Repository\ProductRepository;
 use App\Repository\StockAlertRepository;
 use App\Service\ApiValidator;
+use App\Service\SiteContent;
 use App\Service\StockAlertService;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -31,6 +32,7 @@ final class ProductController extends ApiController
         private readonly StockAlertService $stockAlerts,
         private readonly StockAlertRepository $alertRepo,
         #[Autowire(service: 'limiter.stock_alert')] private readonly RateLimiterFactory $alertLimiter,
+        private readonly SiteContent $content,
     ) {
     }
 
@@ -50,6 +52,7 @@ final class ProductController extends ApiController
         $qb = $this->products->search($request->query->get('category'), $request->query->get('q'), $published, [
             'sort' => in_array($sort, ['new', 'price_asc', 'price_desc'], true) ? $sort : null,
             'available' => filter_var($request->query->get('available'), FILTER_VALIDATE_BOOLEAN),
+            'noMystery' => $this->hidesMystery(), // galets mystère masqués quand l'option est désactivée
         ]);
 
         return $this->paginate($qb, $request, fn (Product $p) => $p->toArray(), 12);
@@ -59,8 +62,8 @@ final class ProductController extends ApiController
     public function show(int $id): JsonResponse
     {
         $product = $this->products->find($id);
-        // Un brouillon est introuvable pour les visiteurs (comme la fiche produit du React)
-        if ($product === null || (!$product->isPublished() && !$this->isGranted('ROLE_ADMIN'))) {
+        // Un brouillon (ou un galet mystère, option désactivée) est introuvable pour les visiteurs
+        if ($product === null || (!$product->isPublished() && !$this->isGranted('ROLE_ADMIN')) || ($product->isMystery() && $this->hidesMystery())) {
             throw new NotFoundHttpException();
         }
 
@@ -156,6 +159,12 @@ final class ProductController extends ApiController
         return new Response(status: 204);
     }
 
+    /** Visiteur et option « Galet mystère » désactivée : ces produits n'existent pas pour lui */
+    private function hidesMystery(): bool
+    {
+        return !$this->isGranted('ROLE_ADMIN') && !$this->content->isEnabled('mystery');
+    }
+
     private function save(Product $product, array $data): void
     {
         $input = ProductInput::fromArray($data);
@@ -175,6 +184,7 @@ final class ProductController extends ApiController
             ->setDepthCm($input->depthCm)
             ->setWeightG($input->weightG)
             ->setCustomization($input->customName, $input->customColors, Money::toCents($input->customSurcharge))
+            ->setMystery($input->mystery)
             ->setImages($input->cleanImages());
         if ($input->stock !== null) {
             $product->setStock($input->stock);

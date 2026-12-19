@@ -625,3 +625,11 @@ Activable dans le back-office (`features.progress`, désactivé par défaut). Jo
 - Client : `GET /api/progress/{token}` (page `/carnet/{token}`, non référencée), `GET /api/auth/me/progress` (« Mon compte » : commandes du compte, devis si l'e-mail est vérifié). E-mail « Des nouvelles de l'atelier » à chaque étape si l'admin coche « Prévenir le client ».
 - Certificat d'authenticité : `GET /api/certificates/{code}` renvoie `makingOf` (photos du carnet de la commande : étape, image, date ; sans les petits mots ; vide si le certificat est annulé ou les carnets désactivés).
 - Back-office : `GET /api/admin/progress`, `GET /api/admin/progress/lookup?ref=CMD-1042`, `POST /api/admin/progress/entries` (multipart : ref, step, message, notify, photo), `PUT|DELETE /api/admin/progress/entries/{id}`, `POST /api/admin/progress/entries/{id}/notify`, `PUT /api/admin/progress/{id}` (titre).
+
+## Galet mystère
+
+Activable dans le back-office (`features.mystery`, désactivé par défaut). Un produit coché « Galet mystère » (`product.mystery`, migration `Version20261219220000`) demande au client de choisir un **thème** parmi ceux du back-office (`mystery.themes` de `SiteContent`), et éventuellement une **précision** (150 caractères, si `mystery.askNote`). Le motif est une surprise.
+
+- Commande : `items[].custom.theme` (nom français ou anglais d'un thème ; enregistré en français) et `custom.note` ; résumé « Thème mystère : … · Précision : … ». Pas de supplément.
+- Option désactivée : les galets mystère disparaissent du catalogue pour les visiteurs (liste, fiche, produits associés, trouveur de cadeau) et ne peuvent plus être commandés. Ils restent visibles dans le back-office.
+- Certificat d'authenticité : le thème y figure, jamais la précision du client.

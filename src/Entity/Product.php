@@ -68,6 +68,10 @@ class Product
     #[ORM\Column(options: ['default' => 0])]
     private int $customSurchargeCents = 0;
 
+    // Galet mystère : le client choisit un thème, le motif est une surprise (option « mystery » du site)
+    #[ORM\Column(options: ['default' => false])]
+    private bool $mystery = false;
+
     /** @var array<int, array{src?: string, tone?: string, alt: string}> */
     #[ORM\Column(type: Types::JSON)]
     private array $images = [];
@@ -123,6 +127,8 @@ class Product
     public function getWeightG(): ?int { return $this->weightG; }
     public function setWeightG(?int $v): static { $this->weightG = $v; return $this; }
     public function hasCustomName(): bool { return $this->customName; }
+    public function isMystery(): bool { return $this->mystery; }
+    public function setMystery(bool $mystery): static { $this->mystery = $mystery; return $this; }
     /** @return array<int, array{fr: string, en: string}> */
     public function getCustomColors(): array { return $this->customColors ?? []; }
     public function getCustomSurchargeCents(): int { return $this->customSurchargeCents; }
@@ -160,6 +166,7 @@ class Product
             'customName' => $this->customName,
             'customColors' => $this->getCustomColors(),
             'customSurcharge' => Money::fromCents($this->customSurchargeCents),
+            'mystery' => $this->mystery,
             'images' => $this->images,
         ] + ($this->translations() === [] ? [] : ['translations' => $this->translations()]);
     }

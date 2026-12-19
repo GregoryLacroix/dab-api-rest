@@ -60,7 +60,7 @@ final class OrderInput
             $r = is_array($r) ? $r : [];
             $c = is_array($r['custom'] ?? null) ? $r['custom'] : [];
             $clean = fn (mixed $v): ?string => is_string($v) && trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v)) !== '' ? trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v))) : null;
-            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => ['name' => $clean($c['name'] ?? null), 'color' => $clean($c['color'] ?? null)]];
+            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => ['name' => $clean($c['name'] ?? null), 'color' => $clean($c['color'] ?? null), 'theme' => $clean($c['theme'] ?? null), 'note' => $clean($c['note'] ?? null)]];
         }
 
         return $in;
@@ -72,7 +72,7 @@ final class OrderInput
         $fail = fn (string $path, string $msg) => $context->buildViolation($msg)->atPath($path)->addViolation();
 
         if ($this->name === '') {
-            $fail('customer.name', 'Saisissez votre nom.');
+            $fail('customer.name', 'Saisissez votre prénom et votre nom.');
         } elseif (mb_strlen($this->name) > 120) {
             $fail('customer.name', 'Le nom est trop long (120 caractères maximum).');
         }
