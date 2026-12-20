@@ -116,6 +116,8 @@ class TravelPebble
             'start' => ['place' => $this->startPlace, 'lat' => $this->startLat, 'lng' => $this->startLng, 'date' => ($this->releasedAt ?? $this->createdAt)->format(\DATE_ATOM)],
             'sightingsCount' => \count($sightings),
             'lastSeen' => $last === null ? null : ['city' => $last->getCity(), 'date' => $last->getCreatedAt()->format(\DATE_ATOM)],
+            // Prochaine étape annoncée lors de la dernière découverte (en pointillés sur la carte)
+            'nextStop' => $last?->nextStop(),
             'km' => (int) round($km),
         ] + ($admin ? ['published' => $this->published, 'releasedAt' => $this->releasedAt?->format('Y-m-d')] : []);
     }

@@ -98,6 +98,10 @@ final class TravelPebbleService
             $errors['message'] = $en ? '500 characters at most.' : '500 caractères au maximum.';
         }
         [$lat, $lng] = $this->coords($d, $errors, '');
+        $next = $text('nextPlace', 120);
+        if (mb_strlen($next) > 120) {
+            $errors['nextPlace'] = $en ? '120 characters at most.' : '120 caractères au maximum.';
+        }
         if ($photo !== null) {
             if (!$photo->isValid() || $photo->getSize() > self::MAX_BYTES) {
                 $errors['photo'] = $en ? 'The photo is too large (8 MB max).' : 'La photo est trop lourde (8 Mo maximum).';
@@ -115,6 +119,10 @@ final class TravelPebbleService
             [$lat, $lng] = $this->geocoder->locate($city, $en ? 'en' : 'fr') ?? [null, null];
         }
         $s = new PebbleSighting($p, $name, $city, $lat, $lng, $message === '' ? null : $message);
+        if ($next !== '') {
+            [$nLat, $nLng] = $this->geocoder->locate($next, $en ? 'en' : 'fr') ?? [null, null];
+            $s->setNext($next, $nLat, $nLng);
+        }
         if ($photo !== null) {
             $file = $this->store($photo);
             $s->setPhoto(rtrim($this->apiUrl, '/').'/uploads/travelers/'.$file, $file);

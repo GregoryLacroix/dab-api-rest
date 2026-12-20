@@ -661,3 +661,7 @@ Activable dans le back-office (`features.monthlyPebble`, désactivé par défaut
 ### Galets voyageurs : position d'après le lieu
 
 Si la personne ne partage pas la position de son téléphone (ou si l'admin ne saisit pas les coordonnées du départ), la position approximative de la ville ou du lieu indiqué est retrouvée avec Nominatim (OpenStreetMap), arrondie à ~1 km et mise en cache 30 jours (`App\Service\Geocoder`, désactivé en test). Pour les galets et découvertes déjà enregistrés sans position : `php bin/console app:travelers:locate --env=prod` (une fois).
+
+### Galets voyageurs : prochaine étape annoncée
+
+Le formulaire « J'ai trouvé ce galet » propose « Où allez-vous le redéposer ? » (facultatif, 120 caractères ; migration `Version20261220230000`). Le lieu est situé approximativement (Nominatim) ; la prochaine étape de la **dernière** découverte (`nextStop` dans les données du galet) s'affiche sur la page du galet et en pointillés clairs sur les cartes.
