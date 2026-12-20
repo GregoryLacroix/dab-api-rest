@@ -10,6 +10,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 // Contenu éditable du site (page d'accueil, pied de page, slider) : même structure que `content` du store React.
 final class SiteContent
 {
+    /** Blocs de la page d'accueil que l'admin peut ordonner et masquer */
+    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'giftFinder', 'paintStory', 'photos', 'reviews', 'trust', 'nextMarket', 'band'];
+
     public const DEFAULTS = [
         'hero' => [
             'title' => 'Des paysages de mer peints sur pierre, des murs qui prennent vie.',
@@ -81,6 +84,18 @@ final class SiteContent
         'reminders' => [
             'intro' => 'Un galet peint à la main, c’est un cadeau unique qui se garde toute une vie. Je vous ai préparé quelques idées pour faire plaisir.',
             'introEn' => 'A hand-painted pebble is a unique gift to keep for a lifetime. Here are a few ideas to delight them.',
+        ],
+        // Page d'accueil : ordre et affichage des blocs sous le grand titre (le bandeau d'annonce, le slider, le titre et les mots qui défilent restent en haut)
+        'homeSections' => [
+            ['id' => 'pebbleOfMonth', 'visible' => true],
+            ['id' => 'latest', 'visible' => true],
+            ['id' => 'giftFinder', 'visible' => true],
+            ['id' => 'paintStory', 'visible' => true],
+            ['id' => 'photos', 'visible' => true],
+            ['id' => 'reviews', 'visible' => true],
+            ['id' => 'trust', 'visible' => true],
+            ['id' => 'nextMarket', 'visible' => true],
+            ['id' => 'band', 'visible' => true],
         ],
         'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
@@ -353,6 +368,14 @@ final class SiteContent
                 ]),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'reminders' => new Assert\Collection(fields: ['intro' => $opt(500), 'introEn' => $opt(500)], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'homeSections' => new Assert\Sequentially([
+                new Assert\Type('array', message: 'Liste attendue.'),
+                new Assert\Count(max: 20),
+                new Assert\All(constraints: [new Assert\Collection(fields: [
+                    'id' => new Assert\Choice(choices: self::HOME_SECTIONS, message: 'Bloc inconnu.'),
+                    'visible' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
+            ]),
             'certificate' => new Assert\Collection(fields: [
                 'technique' => $opt(400), 'signature' => $opt(60),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
