@@ -650,3 +650,10 @@ Obligatoire depuis le 19 juin 2026 (articles L.221-21 et D.221-5 du Code de la c
 - Deux étapes : le client saisit prénom, nom, e-mail (pour l'accusé de réception), numéro de commande, articles concernés (vide = toute la commande) et un message facultatif, puis vérifie et clique sur « Confirmer la rétractation ».
 - `POST /api/withdrawals` (limité comme le formulaire de contact, champ piège `website`) : la déclaration est enregistrée dans `withdrawal_declaration` (migration `Version20261220210000`) avec la date et l'heure d'envoi, **même si la commande n'est pas retrouvée** (numéro et e-mail concordants : elle est reliée à la commande). Accusé de réception au client (contenu de la déclaration, date et heure) et alerte à la boutique (`CONTACT_EMAIL`).
 - Back-office « Rétractations » : `GET /api/admin/withdrawals?status=new|handled`, `PATCH /api/admin/withdrawals/{id}` `{ handled }` ; pastille du menu `withdrawals`.
+
+## Galet du mois
+
+Activable dans le back-office (`features.monthlyPebble`, désactivé par défaut). Une pièce par mois (`monthly_pebble`, migration `Version20261220220000`), avec un titre et son histoire (fr / en) ; les mois se programment à l'avance.
+
+- `GET /api/pebble-of-the-month` : la pièce du mois en cours (heure de Paris), si elle est publiée ; affichée sur l'accueil (compte à rebours jusqu'à la fin du mois) et sur sa fiche produit. Elle disparaît d'elle-même le mois suivant.
+- Back-office : `GET|POST /api/admin/pebble-of-the-month`, `PUT|DELETE /api/admin/pebble-of-the-month/{id}` (un seul galet par mois).
