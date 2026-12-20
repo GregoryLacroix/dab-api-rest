@@ -14,6 +14,7 @@ use App\Repository\ContactMessageRepository;
 use App\Repository\OrderRepository;
 use App\Repository\ProductRepository;
 use App\Repository\CustomerPhotoRepository;
+use App\Repository\WithdrawalDeclarationRepository;
 use App\Repository\PebbleSightingRepository;
 use App\Repository\QuoteRequestRepository;
 use App\Repository\ReturnRequestRepository;
@@ -51,7 +52,8 @@ final class AdminStatsController extends ApiController
     #[Route('/api/admin/badges', name: 'api_admin_badges', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function badges(ContactMessageRepository $messages, ReviewRepository $reviews, ReturnRequestRepository $returns,
-        QuoteRequestRepository $quotes, StockAlertRepository $alerts, CustomerPhotoRepository $photos, PebbleSightingRepository $sightings): JsonResponse
+        QuoteRequestRepository $quotes, StockAlertRepository $alerts, CustomerPhotoRepository $photos, PebbleSightingRepository $sightings,
+        WithdrawalDeclarationRepository $withdrawals): JsonResponse
     {
         return new JsonResponse([
             'messages' => $messages->count(['isRead' => false]),   // messages non lus
@@ -61,6 +63,7 @@ final class AdminStatsController extends ApiController
             'stockAlerts' => $alerts->countProducts(),             // produits attendus par des clients
             'customerPhotos' => $photos->countPending(),           // photos de clients à valider
             'travelers' => $sightings->countPendingPhotos(),       // photos de galets voyageurs à valider
+            'withdrawals' => $withdrawals->countNew(),             // rétractations en ligne à traiter
         ], 200, ['Cache-Control' => 'no-store']);
     }
 

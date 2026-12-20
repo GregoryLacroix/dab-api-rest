@@ -11,6 +11,7 @@ use App\Entity\Order;
 use App\Entity\PebbleSighting;
 use App\Entity\ProgressEntry;
 use App\Entity\DateReminder;
+use App\Entity\WithdrawalDeclaration;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
 use App\Entity\Subscriber;
@@ -978,6 +979,60 @@ final class AppMailer
             .($photo ? "\nPhoto à valider : {$s->getPhoto()}\n" : '')."\n$url\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Galet voyageur] '.$p->getName().' trouvé à '.$s->getCity(), $text, $html);
+    }
+
+    /** Rétractation en ligne : accusé de réception au client (contenu de la déclaration, date et heure d'envoi) */
+    public function sendWithdrawalAck(WithdrawalDeclaration $w): bool
+    {
+        $en = $w->getLang() === 'en';
+        $title = $en ? 'Acknowledgement of your withdrawal' : 'Accusé de réception de votre rétractation';
+        $rows = $this->withdrawalRows($w, $en);
+        $html = $this->layout($title,
+            '<p>'.($en ? 'Hello '.$this->e($w->getFirstName()).',' : 'Bonjour '.$this->e($w->getFirstName()).',').'</p>'
+            .'<p>'.($en ? 'We have received your withdrawal declaration, sent on <strong>'.$this->e($w->submittedLabel(true)).'</strong>. Here is its content:'
+                : 'Nous avons bien reçu votre déclaration de rétractation, envoyée le <strong>'.$this->e($w->submittedLabel()).'</strong>. En voici le contenu :').'</p>'
+            .'<table style="border-collapse:collapse;width:100%;font-size:14px">'.implode('', array_map(fn ($r) => '<tr><td style="padding:6px 10px;border:1px solid #e6dccb;color:#6b5f50;white-space:nowrap">'.$this->e($r[0]).'</td><td style="padding:6px 10px;border:1px solid #e6dccb;white-space:pre-line">'.$this->e($r[1]).'</td></tr>', $rows)).'</table>'
+            .'<p>'.($en ? 'Next steps: send the item(s) back in good condition within 14 days of your declaration; we will send you the return address if needed. Your refund, including the initial standard delivery costs, will be made within 14 days, possibly once we have received the item or proof of shipment.'
+                : 'La suite : renvoyez le ou les articles en bon état dans les 14 jours suivant votre déclaration ; nous vous communiquons l’adresse de retour si besoin. Vous serez remboursé, frais de livraison initiaux (tarif standard) compris, sous 14 jours, éventuellement après réception de l’article ou de la preuve de son expédition.').'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Keep this e-mail: it proves the date and time of your withdrawal.' : 'Conservez cet e-mail : il atteste de la date et de l’heure de votre rétractation.').'</p>');
+        $text = ($en ? "We have received your withdrawal declaration, sent on {$w->submittedLabel(true)}.
+
+" : "Nous avons bien reçu votre déclaration de rétractation, envoyée le {$w->submittedLabel()}.
+
+")
+            .implode("\n", array_map(static fn ($r) => $r[0].' : '.$r[1], $rows))."\n\n"
+            .($en ? "Keep this e-mail: it proves the date and time of your withdrawal.\n" : "Conservez cet e-mail : il atteste de la date et de l'heure de votre rétractation.\n");
+
+        return $this->send($w->getEmail(), $w->getFullName(), $title.' ('.$w->getOrderRef().')', $text, $html);
+    }
+
+    /** Rétractation en ligne : alerte à la boutique */
+    public function sendWithdrawalNotification(WithdrawalDeclaration $w, string $shopEmail): bool
+    {
+        $url = rtrim($this->frontendUrl, '/').'/admin/retractations';
+        $rows = $this->withdrawalRows($w, false);
+        $warn = $w->getOrder() === null ? '<p><strong>⚠️ Commande non retrouvée</strong> avec ce numéro et cet e-mail : vérifiez avec le client.</p>' : '';
+        $html = $this->layout('Nouvelle rétractation',
+            '<p>Un client a envoyé une déclaration de rétractation le <strong>'.$this->e($w->submittedLabel()).'</strong>.</p>'.$warn
+            .'<table style="border-collapse:collapse;width:100%;font-size:14px">'.implode('', array_map(fn ($r) => '<tr><td style="padding:6px 10px;border:1px solid #e6dccb;color:#6b5f50">'.$this->e($r[0]).'</td><td style="padding:6px 10px;border:1px solid #e6dccb;white-space:pre-line">'.$this->e($r[1]).'</td></tr>', $rows)).'</table>'
+            .$this->button($url, 'Voir dans le back-office'));
+        $text = "Nouvelle rétractation ({$w->submittedLabel()})\n\n".implode("\n", array_map(static fn ($r) => $r[0].' : '.$r[1], $rows))."\n\n$url\n";
+
+        return $this->send($shopEmail, 'Les galets d’Ambre', 'Rétractation : '.$w->getOrderRef().' ('.$w->getFullName().')', $text, $html);
+    }
+
+    /** @return list<array{0: string, 1: string}> */
+    private function withdrawalRows(WithdrawalDeclaration $w, bool $en): array
+    {
+        return [
+            [$en ? 'Withdrawal number' : 'Numéro de rétractation', $w->getReference()],
+            [$en ? 'Name' : 'Nom', $w->getFullName()],
+            [$en ? 'Order' : 'Commande', $w->getOrderRef()],
+            [$en ? 'Items concerned' : 'Articles concernés', $w->getItems() ?? ($en ? 'The whole order' : 'Toute la commande')],
+            [$en ? 'Message' : 'Message', $w->getMessage() ?? '—'],
+            [$en ? 'Acknowledgement sent to' : 'Accusé de réception envoyé à', $w->getEmail()],
+            [$en ? 'Sent on' : 'Envoyée le', $w->submittedLabel($en)],
+        ];
     }
 
     /** Rappel de date importante : « {date} approche », avec un lien vers le trouveur de cadeau (ou la boutique) */

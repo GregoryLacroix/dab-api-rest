@@ -642,3 +642,11 @@ Activable dans le back-office (`features.reminders`, désactivé par défaut). D
 - `GET|POST /api/auth/me/reminders`, `PUT|DELETE /api/auth/me/reminders/{id}` ; back-office : `GET /api/admin/reminders` (chiffres), `POST /api/admin/reminders/test` (e-mail de test à l'admin).
 - **Tâche cron quotidienne indispensable** : `15 9 * * * cd ~/dab.api && php bin/console app:send-date-reminders --env=prod` (`--dry-run` pour voir sans envoyer). L'e-mail part une fois par an et par date, entre « N jours avant » et la veille (un jour manqué est rattrapé). Lien vers le trouveur de cadeau s'il est activé, sinon vers la boutique, et vers la carte cadeau.
 - 29 février : rappel le 28 les années non bissextiles.
+
+## Rétractation en ligne (« Renoncer au contrat ici »)
+
+Obligatoire depuis le 19 juin 2026 (articles L.221-21 et D.221-5 du Code de la consommation). Lien « Renoncer au contrat ici » dans le pied de page de toutes les pages, vers `/retractation` (anglais `/en/withdrawal`), **sans compte**.
+
+- Deux étapes : le client saisit prénom, nom, e-mail (pour l'accusé de réception), numéro de commande, articles concernés (vide = toute la commande) et un message facultatif, puis vérifie et clique sur « Confirmer la rétractation ».
+- `POST /api/withdrawals` (limité comme le formulaire de contact, champ piège `website`) : la déclaration est enregistrée dans `withdrawal_declaration` (migration `Version20261220210000`) avec la date et l'heure d'envoi, **même si la commande n'est pas retrouvée** (numéro et e-mail concordants : elle est reliée à la commande). Accusé de réception au client (contenu de la déclaration, date et heure) et alerte à la boutique (`CONTACT_EMAIL`).
+- Back-office « Rétractations » : `GET /api/admin/withdrawals?status=new|handled`, `PATCH /api/admin/withdrawals/{id}` `{ handled }` ; pastille du menu `withdrawals`.
