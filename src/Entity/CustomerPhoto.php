@@ -59,6 +59,13 @@ class CustomerPhoto
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $moderatedAt = null;
 
+    // Réponse de l'artiste, affichée sous la photo dans la galerie
+    #[ORM\Column(length: 500, nullable: true)]
+    private ?string $reply = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $repliedAt = null;
+
     public function __construct(User $user, ?Product $product, string $displayName, ?string $caption, string $image, string $file, string $lang = 'fr')
     {
         $this->lang = $lang === 'en' ? 'en' : 'fr';
@@ -83,6 +90,20 @@ class CustomerPhoto
     /** Déjà modérée une fois ? (le remerciement n'est envoyé qu'à la première mise en ligne) */
     public function getModeratedAtForMail(): ?\DateTimeImmutable { return $this->moderatedAt; }
 
+    public function getReply(): ?string { return $this->reply; }
+    public function getRepliedAt(): ?\DateTimeImmutable { return $this->repliedAt; }
+
+    /** Réponse (null pour l'effacer) ; la date est celle de la première réponse, pour ne prévenir le client qu'une fois */
+    public function setReply(?string $reply): static
+    {
+        $this->reply = $reply;
+        if ($reply !== null && $this->repliedAt === null) {
+            $this->repliedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        }
+
+        return $this;
+    }
+
     public function moderate(string $status): static
     {
         $this->status = $status;
@@ -98,6 +119,7 @@ class CustomerPhoto
             'image' => $this->image,
             'name' => $this->displayName,
             'caption' => $this->caption,
+            'reply' => $this->reply,
             'product' => $this->product === null ? null : ['id' => $this->product->getId(), 'name' => $this->product->getName()],
             'createdAt' => $this->createdAt->format(\DATE_ATOM),
         ];

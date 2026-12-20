@@ -130,6 +130,17 @@ final class CustomerPhotoController extends ApiController
         return new JsonResponse($photo->toArray());
     }
 
+    // { reply: "…" } (vide pour effacer la réponse)
+    #[Route('/api/admin/customer-photos/{id}/reply', name: 'api_admin_customer_photos_reply', requirements: ['id' => '\d+'], methods: ['PUT'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function adminReply(int $id, Request $request): JsonResponse
+    {
+        $photo = $this->photos->find($id) ?? throw new NotFoundHttpException('Photo introuvable.');
+        $this->service->reply($photo, $this->body($request)['reply'] ?? '');
+
+        return new JsonResponse($photo->toArray());
+    }
+
     #[Route('/api/admin/customer-photos/{id}', name: 'api_admin_customer_photos_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]
     #[IsGranted('ROLE_ADMIN')]
     public function adminDelete(int $id): Response

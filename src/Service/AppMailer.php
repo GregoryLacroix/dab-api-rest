@@ -1091,6 +1091,38 @@ final class AppMailer
         return $this->send($user->getEmail(), $user->getName(), $en ? 'Your photo is online' : 'Votre photo est en ligne', $text, $html);
     }
 
+    /** « Vos galets chez vous » : l'artiste a répondu à la photo du client */
+    public function sendCustomerPhotoReply(CustomerPhoto $p): bool
+    {
+        $user = $p->getUser();
+        if ($user === null || $p->getReply() === null) {
+            return false;
+        }
+        $en = $p->getLang() === 'en';
+        $url = $this->siteUrl($p->getLang(), '/vos-galets', '/en/your-pebbles');
+        $title = $en ? 'A reply to your photo' : 'Une réponse à votre photo';
+        $html = $this->layout($title,
+            '<p>'.($en ? 'Hello '.$this->e($p->getDisplayName()).', I replied to the photo of your pebble:' : 'Bonjour '.$this->e($p->getDisplayName()).', j’ai répondu à la photo de votre galet :').'</p>'
+            .'<p><img src="'.$this->e($p->getImage()).'" alt="" style="max-width:100%;width:280px;border-radius:12px"></p>'
+            .'<p style="white-space:pre-line;font-style:italic">« '.$this->e($p->getReply()).' »</p>'
+            .$this->button($url, $en ? 'See the gallery' : 'Voir la galerie'));
+        $text = ($en ? "Hello {$p->getDisplayName()},
+
+I replied to the photo of your pebble:
+
+" : "Bonjour {$p->getDisplayName()},
+
+J'ai répondu à la photo de votre galet :
+
+")
+            ."« {$p->getReply()} »
+
+$url
+";
+
+        return $this->send($user->getEmail(), $user->getName(), $title, $text, $html);
+    }
+
     public function sendReviewNotification(Review $r, string $shopEmail): bool
     {
         $stars = str_repeat('★', $r->getRating()).str_repeat('☆', 5 - $r->getRating());

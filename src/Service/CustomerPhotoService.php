@@ -120,6 +120,21 @@ final class CustomerPhotoService
         }
     }
 
+    /** Réponse de l'artiste (vide = effacée) ; le client est prévenu par e-mail à la première réponse sur une photo en ligne */
+    public function reply(CustomerPhoto $photo, mixed $text): void
+    {
+        $text = \is_string($text) ? trim($text) : '';
+        if (mb_strlen($text) > 500) {
+            throw new ValidationFailedException(['reply' => '500 caractères au maximum.']);
+        }
+        $first = $text !== '' && $photo->getRepliedAt() === null;
+        $photo->setReply($text === '' ? null : $text);
+        $this->em->flush();
+        if ($first && $photo->getStatus() === CustomerPhoto::APPROVED && $photo->getUser() !== null) {
+            $this->mailer->sendCustomerPhotoReply($photo);
+        }
+    }
+
     public function delete(CustomerPhoto $photo): void
     {
         $path = $this->dir.'/'.basename($photo->getFile());
