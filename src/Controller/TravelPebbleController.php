@@ -47,6 +47,49 @@ final class TravelPebbleController extends ApiController
         ], $list)], 200, ['Cache-Control' => 'no-cache']);
     }
 
+    /** Accueil : chiffres du voyage et dernière découverte { enabled, pebbles, km, cities, sightings, latest } (rien si aucune découverte) */
+    #[Route('/api/travelers/summary', name: 'api_travelers_summary', methods: ['GET'], priority: 1)]
+    public function summary(): JsonResponse
+    {
+        if (!$this->content->isEnabled('travelers')) {
+            return new JsonResponse(['enabled' => false], 200, ['Cache-Control' => 'no-cache']);
+        }
+        $list = $this->pebbles->listed();
+        $by = $this->sightings->visibleFor($list);
+        $km = 0;
+        $cities = [];
+        $count = 0;
+        $latest = null;
+        foreach ($list as $p) {
+            $all = $by[$p->getId()] ?? [];
+            $km += $p->toArray($all)['km'];
+            $count += \count($all);
+            foreach ($all as $s) {
+                if ($s->getCity() !== null && $s->getCity() !== '') {
+                    $cities[mb_strtolower(trim($s->getCity()))] = true;
+                }
+                if ($latest === null || $s->getCreatedAt() > $latest->getCreatedAt()) {
+                    $latest = $s;
+                }
+            }
+        }
+        $latestPebble = $latest?->getPebble();
+
+        return new JsonResponse([
+            'enabled' => true,
+            'pebbles' => \count($list),
+            'km' => $km,
+            'cities' => \count($cities),
+            'sightings' => $count,
+            'latest' => $latest === null ? null : [
+                'city' => $latest->getCity(),
+                'date' => $latest->getCreatedAt()->format(\DATE_ATOM),
+                'photo' => $latest->toPublicArray()['photo'],
+                'pebble' => array_intersect_key($latestPebble->toArray(), array_flip(['code', 'name', 'nameEn', 'image'])),
+            ],
+        ], 200, ['Cache-Control' => 'no-cache']);
+    }
+
     // Public : un galet (page du QR code) et toutes ses découvertes
     #[Route('/api/travelers/{code}', name: 'api_traveler', requirements: ['code' => '[A-Za-z0-9]{4,12}'], methods: ['GET'])]
     public function show(string $code): JsonResponse
