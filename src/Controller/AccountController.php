@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\ContactMessage;
+use App\Entity\DateReminder;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Entity\User;
@@ -14,6 +15,7 @@ use App\Service\CustomerPhotoService;
 use App\Service\QuoteService;
 use App\Entity\QuoteRequest;
 use App\Repository\FavoriteRepository;
+use App\Repository\DateReminderRepository;
 use App\Repository\OAuthIdentityRepository;
 use App\Repository\OrderRepository;
 use App\Repository\ReturnRequestRepository;
@@ -45,6 +47,7 @@ final class AccountController extends ApiController
         private readonly OAuthIdentityRepository $identities,
         private readonly ReviewRepository $reviews,
         private readonly FavoriteRepository $favorites,
+        private readonly DateReminderRepository $dateReminders,
         private readonly ReturnService $returnService,
         private readonly ReturnRequestRepository $returns,
     ) {
@@ -102,6 +105,7 @@ final class AccountController extends ApiController
             'quotes' => array_map(fn (QuoteRequest $q) => $q->toArray(), $this->quotes->findByEmail($user->getEmail())),
             'reviews' => array_map(fn ($r) => $r->toArray(), $this->reviews->findForUser($user)),
             'favoriteProductIds' => $this->favorites->productIds($user),
+            'dateReminders' => array_map(static fn (DateReminder $r) => $r->toArray(), $this->dateReminders->forUser($user)),
         ], 200, ['Cache-Control' => 'no-store']);
     }
 

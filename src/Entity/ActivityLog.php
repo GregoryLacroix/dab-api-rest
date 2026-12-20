@@ -92,6 +92,7 @@ class ActivityLog
         'api_admin_progress_entries_delete' => ['orders', 'Étape d’un carnet de suivi supprimée'],
         'api_admin_progress_entries_notify' => ['orders', 'Carnet de suivi : e-mail renvoyé au client'],
         'api_admin_progress_update' => ['orders', 'Carnet de suivi renommé'],
+        'api_admin_reminders_test' => ['content', 'Rappel des dates : e-mail de test envoyé'],
     ];
 
     public const CATEGORIES = [

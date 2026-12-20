@@ -27,7 +27,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -76,6 +76,11 @@ final class SiteContent
                 ['label' => 'Noël et hiver', 'labelEn' => 'Christmas and winter', 'emoji' => '🎄'],
                 ['label' => 'Surprise totale', 'labelEn' => 'Total surprise', 'emoji' => '✨'],
             ],
+        ],
+        // Rappel des dates importantes : petit mot ajouté à l'e-mail de rappel
+        'reminders' => [
+            'intro' => 'Un galet peint à la main, c’est un cadeau unique qui se garde toute une vie. Je vous ai préparé quelques idées pour faire plaisir.',
+            'introEn' => 'A hand-painted pebble is a unique gift to keep for a lifetime. Here are a few ideas to delight them.',
         ],
         'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
@@ -347,6 +352,7 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ]),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'reminders' => new Assert\Collection(fields: ['intro' => $opt(500), 'introEn' => $opt(500)], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'certificate' => new Assert\Collection(fields: [
                 'technique' => $opt(400), 'signature' => $opt(60),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
@@ -384,6 +390,7 @@ final class SiteContent
                 'giftFinder' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'progress' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'mystery' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'reminders' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

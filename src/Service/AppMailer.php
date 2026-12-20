@@ -10,6 +10,7 @@ use App\Repository\CertificateRepository;
 use App\Entity\Order;
 use App\Entity\PebbleSighting;
 use App\Entity\ProgressEntry;
+use App\Entity\DateReminder;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
 use App\Entity\Subscriber;
@@ -977,6 +978,44 @@ final class AppMailer
             .($photo ? "\nPhoto à valider : {$s->getPhoto()}\n" : '')."\n$url\n";
 
         return $this->send($shopEmail, 'Les galets d’Ambre', '[Galet voyageur] '.$p->getName().' trouvé à '.$s->getCity(), $text, $html);
+    }
+
+    /** Rappel de date importante : « {date} approche », avec un lien vers le trouveur de cadeau (ou la boutique) */
+    public function sendDateReminder(DateReminder $r, \DateTimeImmutable $date, int $inDays, string $intro, bool $giftFinder, bool $test = false): bool
+    {
+        $lang = $r->getLang();
+        $en = $lang === 'en';
+        $months = $en
+            ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+            : ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+        $when = $en ? $months[(int) $date->format('n') - 1].' '.$date->format('j') : $date->format('j').($date->format('j') === '1' ? 'er' : '').' '.$months[(int) $date->format('n') - 1];
+        $label = $r->getLabel();
+        $subject = ($test ? '[Test] ' : '').($en ? "📅 Coming up: {$label} on {$when}" : "📅 {$label} approche : le {$when}");
+        $ideas = $giftFinder ? $this->siteUrl($lang, '/trouver-un-cadeau', '/en/gift-finder') : $this->siteUrl($lang, '/produits', '/en/products');
+        $card = $this->siteUrl($lang, '/carte-cadeau', '/en/gift-card');
+        $manage = $this->siteUrl($lang, '/mon-compte', '/en/account').'?onglet=dates';
+        $name = $this->e(explode(' ', trim($r->getUser()->getName()))[0] ?? '');
+        $html = $this->layout($subject,
+            '<p>'.($en ? 'Hello '.$name.',' : 'Bonjour '.$name.',').'</p>'
+            .'<p style="font-size:18px"><strong>'.$this->e($label).'</strong> '.($en ? 'is on <strong>'.$when.'</strong>, in '.$inDays.' days.' : 'tombe le <strong>'.$when.'</strong>, dans '.$inDays.' jours.').'</p>'
+            .($intro !== '' ? '<p>'.nl2br($this->e($intro)).'</p>' : '')
+            .$this->button($ideas, $giftFinder ? ($en ? 'Find a gift idea' : 'Trouver une idée cadeau') : ($en ? 'See the shop' : 'Voir la boutique'))
+            .'<p>'.($en ? 'Short on time? A <a href="'.$this->e($card).'">gift card</a> is sent by e-mail in a few minutes.' : 'Pas le temps ? Une <a href="'.$this->e($card).'">carte cadeau</a> part par e-mail en quelques minutes.').'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'You receive this reminder because you added this date to your account. <a href="'.$this->e($manage).'">Manage my dates</a>' : 'Vous recevez ce rappel parce que vous avez noté cette date dans votre compte. <a href="'.$this->e($manage).'">Gérer mes dates</a>').'</p>');
+        $text = ($en ? "{$label} is on {$when}, in {$inDays} days.
+
+" : "{$label} tombe le {$when}, dans {$inDays} jours.
+
+").($intro !== '' ? $intro."
+
+" : '')
+            .($en ? 'Gift ideas: ' : 'Idées cadeaux : ').$ideas."
+".($en ? 'Gift card: ' : 'Carte cadeau : ').$card."
+
+".($en ? 'Manage my dates: ' : 'Gérer mes dates : ').$manage."
+";
+
+        return $this->send($r->getUser()->getEmail(), $r->getUser()->getName(), $subject, $text, $html);
     }
 
     /** Carnet de suivi : nouvelle étape de fabrication, avec la photo et le lien vers le carnet */

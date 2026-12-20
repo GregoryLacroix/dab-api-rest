@@ -633,3 +633,12 @@ Activable dans le back-office (`features.mystery`, désactivé par défaut). Un 
 - Commande : `items[].custom.theme` (nom français ou anglais d'un thème ; enregistré en français) et `custom.note` ; résumé « Thème mystère : … · Précision : … ». Pas de supplément.
 - Option désactivée : les galets mystère disparaissent du catalogue pour les visiteurs (liste, fiche, produits associés, trouveur de cadeau) et ne peuvent plus être commandés. Ils restent visibles dans le back-office.
 - Certificat d'authenticité : le thème y figure, jamais la précision du client.
+
+## Rappel des dates importantes
+
+Activable dans le back-office (`features.reminders`, désactivé par défaut). Dans « Mon compte » (onglet « Mes dates »), le client note jusqu'à 20 dates annuelles (« Anniversaire de Julie », 12 mars) et choisit quand être prévenu (3, 7, 14, 21 ou 30 jours avant).
+
+- Table `date_reminder` (migration `Version20261219230000`), supprimée avec le compte ; incluse dans l'export des données.
+- `GET|POST /api/auth/me/reminders`, `PUT|DELETE /api/auth/me/reminders/{id}` ; back-office : `GET /api/admin/reminders` (chiffres), `POST /api/admin/reminders/test` (e-mail de test à l'admin).
+- **Tâche cron quotidienne indispensable** : `15 9 * * * cd ~/dab.api && php bin/console app:send-date-reminders --env=prod` (`--dry-run` pour voir sans envoyer). L'e-mail part une fois par an et par date, entre « N jours avant » et la veille (un jour manqué est rattrapé). Lien vers le trouveur de cadeau s'il est activé, sinon vers la boutique, et vers la carte cadeau.
+- 29 février : rappel le 28 les années non bissextiles.
