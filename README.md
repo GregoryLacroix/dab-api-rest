@@ -657,3 +657,7 @@ Activable dans le back-office (`features.monthlyPebble`, désactivé par défaut
 
 - `GET /api/pebble-of-the-month` : la pièce du mois en cours (heure de Paris), si elle est publiée ; affichée sur l'accueil (compte à rebours jusqu'à la fin du mois) et sur sa fiche produit. Elle disparaît d'elle-même le mois suivant.
 - Back-office : `GET|POST /api/admin/pebble-of-the-month`, `PUT|DELETE /api/admin/pebble-of-the-month/{id}` (un seul galet par mois).
+
+### Galets voyageurs : position d'après le lieu
+
+Si la personne ne partage pas la position de son téléphone (ou si l'admin ne saisit pas les coordonnées du départ), la position approximative de la ville ou du lieu indiqué est retrouvée avec Nominatim (OpenStreetMap), arrondie à ~1 km et mise en cache 30 jours (`App\Service\Geocoder`, désactivé en test). Pour les galets et découvertes déjà enregistrés sans position : `php bin/console app:travelers:locate --env=prod` (une fois).

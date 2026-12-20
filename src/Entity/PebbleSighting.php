@@ -86,6 +86,8 @@ class PebbleSighting
     public function setPhoto(string $url, string $file): static { $this->photo = $url; $this->photoFile = $file; $this->photoStatus = self::PHOTO_PENDING; return $this; }
     public function setPhotoStatus(string $s): static { $this->photoStatus = $s; return $this; }
     public function setHidden(bool $h): static { $this->hidden = $h; return $this; }
+    /** Position approximative (arrondie à ~1 km), ex. retrouvée d'après la ville */
+    public function setPosition(float $lat, float $lng): static { $this->lat = round($lat, 2); $this->lng = round($lng, 2); return $this; }
 
     public function toPublicArray(): array
     {

@@ -23,6 +23,7 @@ final class TravelPebbleService
         private readonly ImageOptimizer $optimizer,
         private readonly AppMailer $mailer,
         private readonly LoggerInterface $logger,
+        private readonly Geocoder $geocoder,
         #[Autowire('%env(CONTACT_EMAIL)%')] private readonly string $shopEmail,
         #[Autowire('%env(API_PUBLIC_URL)%')] private readonly string $apiUrl,
         #[Autowire('%kernel.project_dir%/public/uploads/travelers')] private readonly string $dir,
@@ -69,6 +70,10 @@ final class TravelPebbleService
         if ($errors !== []) {
             throw new ValidationFailedException($errors);
         }
+        // Point de départ sans coordonnées : position approximative du lieu indiqué
+        if ($lat === null) {
+            [$lat, $lng] = $this->geocoder->locate($text('startPlace', 120)) ?? [null, null];
+        }
         $orNull = static fn (string $v) => $v === '' ? null : $v;
         $p->fill($text('name', 80), $orNull($text('nameEn', 80)), $orNull($text('story', 2000)), $orNull($text('storyEn', 2000)), $orNull($image),
             $text('startPlace', 120), $lat, $lng, $released, ($d['published'] ?? true) !== false && ($d['published'] ?? true) !== '0');
@@ -104,6 +109,10 @@ final class TravelPebbleService
         }
         if ($errors !== []) {
             throw new ValidationFailedException($errors);
+        }
+        // Position du téléphone non partagée : position approximative de la ville indiquée (pour la carte et les kilomètres)
+        if ($lat === null) {
+            [$lat, $lng] = $this->geocoder->locate($city, $en ? 'en' : 'fr') ?? [null, null];
         }
         $s = new PebbleSighting($p, $name, $city, $lat, $lng, $message === '' ? null : $message);
         if ($photo !== null) {

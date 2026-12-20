@@ -68,6 +68,8 @@ class TravelPebble
     public function getCode(): string { return $this->code; }
     public function getName(): string { return $this->name; }
     public function getStartPlace(): string { return $this->startPlace; }
+    public function hasStartPosition(): bool { return $this->startLat !== null && $this->startLng !== null; }
+    public function setStartPosition(float $lat, float $lng): static { $this->startLat = $lat; $this->startLng = $lng; return $this; }
     public function getStartLat(): ?float { return $this->startLat; }
     public function getStartLng(): ?float { return $this->startLng; }
     public function getReleasedAt(): ?\DateTimeImmutable { return $this->releasedAt; }
