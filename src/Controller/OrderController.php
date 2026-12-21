@@ -6,6 +6,7 @@ use App\Dto\OrderInput;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Entity\User;
+use App\Repository\GiftMessageRepository;
 use App\Repository\OrderRepository;
 use App\Service\ApiValidator;
 use App\Service\DiscountService;
@@ -43,6 +44,7 @@ final class OrderController extends ApiController
         private readonly ApiValidator $validator,
         #[Autowire(service: 'limiter.order')] private readonly RateLimiterFactory $orderLimiter,
         #[Autowire(service: 'limiter.order_track')] private readonly RateLimiterFactory $trackLimiter,
+        private readonly ?GiftMessageRepository $giftMessages = null,
     ) {
     }
 
@@ -119,14 +121,20 @@ final class OrderController extends ApiController
                 ?? throw new ValidationFailedException(['status' => 'Statut invalide.']);
         }
 
-        return $this->paginate($this->orders->search($status, $request->query->get('q')), $request, fn (Order $o) => $o->toArray(), 10);
+        // + galet message (carte à glisser dans le colis), sans son contenu
+        return $this->paginate($this->orders->search($status, $request->query->get('q')), $request, fn (Order $o) => $this->withGiftMessage($o), 10);
     }
 
     #[Route('/{ref}', name: 'api_orders_show', requirements: ['ref' => 'CMD-\d+'], methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function show(string $ref): JsonResponse
     {
-        return new JsonResponse($this->find($ref)->toArray());
+        return new JsonResponse($this->withGiftMessage($this->find($ref)));
+    }
+
+    private function withGiftMessage(Order $o): array
+    {
+        return $o->toArray() + ['giftMessage' => $this->giftMessages?->forOrder($o)?->toAdminArray()];
     }
 
     // { "status": "expédiée", "tracking": { "carrier": "Colissimo", "number": "6A12345678901", "url": "https://…" (facultatif) }, "notify": true }

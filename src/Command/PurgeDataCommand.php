@@ -7,6 +7,7 @@ use App\Entity\User;
 use App\Repository\ActivityLogRepository;
 use App\Repository\ApiTokenRepository;
 use App\Repository\QuoteRequestRepository;
+use App\Service\GiftMessageService;
 use App\Service\QuoteService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -28,6 +29,7 @@ final class PurgeDataCommand extends Command
         private readonly QuoteRequestRepository $quotes,
         private readonly QuoteService $quoteService,
         private readonly ActivityLogRepository $activity,
+        private readonly ?GiftMessageService $giftMessages = null,
     ) {
         parent::__construct();
     }
@@ -38,6 +40,7 @@ final class PurgeDataCommand extends Command
             ->addOption('messages-months', null, InputOption::VALUE_REQUIRED, 'Messages du formulaire de contact reçus il y a plus de N mois', '12')
             ->addOption('activity-months', null, InputOption::VALUE_REQUIRED, 'Journal d’activité du back-office : lignes de plus de N mois', '12')
             ->addOption('quotes-months', null, InputOption::VALUE_REQUIRED, 'Demandes de devis (sans acompte) reçues il y a plus de N mois', '36')
+            ->addOption('gift-messages-months', null, InputOption::VALUE_REQUIRED, 'Galets messages (texte et vocal) écrits il y a plus de N mois', '24')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Affiche ce qui serait supprimé sans rien supprimer');
     }
 
@@ -63,6 +66,8 @@ final class PurgeDataCommand extends Command
         $nActivity = (int) $this->activity->createQueryBuilder('a')->select('COUNT(a.id)')->where('a.createdAt < :cut')
             ->setParameter('cut', $activityCut)->getQuery()->getSingleScalarResult();
 
+        $nGift = $this->giftMessages?->purge(new \DateTimeImmutable('-'.max(1, (int) $input->getOption('gift-messages-months')).' months'), $dry) ?? 0;
+
         if (!$dry) {
             if ($nAccounts > 0) {
                 $this->em->createQueryBuilder()->delete(User::class, 'u')->where('u.verified = :no')->andWhere('u.createdAt < :cut')
@@ -82,6 +87,7 @@ final class PurgeDataCommand extends Command
             ['Messages de contact (> '.$input->getOption('messages-months').' mois)', $nMessages],
             ['Demandes de devis sans acompte (> '.$input->getOption('quotes-months').' mois)', count($oldQuotes)],
             ['Journal d’activité (> '.$input->getOption('activity-months').' mois)', $nActivity],
+            ['Galets messages (> '.$input->getOption('gift-messages-months').' mois)', $nGift],
             ['Jetons de connexion expirés', $dry ? '—' : 'purgés'],
         ]);
         $io->success($dry ? 'Simulation terminée : rien n’a été supprimé.' : 'Purge terminée.');

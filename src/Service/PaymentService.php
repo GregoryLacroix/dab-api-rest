@@ -33,6 +33,7 @@ final class PaymentService
         private readonly QuoteService $quotes,
         private readonly LoggerInterface $logger,
         #[Autowire('%env(CONTACT_EMAIL)%')] private readonly string $shopEmail,
+        private readonly ?GiftMessageService $giftMessages = null,
     ) {
     }
 
@@ -276,7 +277,14 @@ final class PaymentService
         } catch (\Throwable $e) {
             $this->logger->warning('Facture non jointe à l’e-mail ('.$e->getMessage().')', ['order' => $order->getReference()]);
         }
-        $this->mailer->sendOrderConfirmation($order, $invoicePdf);
+        // Galet message (si l'option est activée) : lien pour écrire le message à scanner
+        $composePath = null;
+        try {
+            $composePath = $this->giftMessages?->composePath($order, $order->getLocale());
+        } catch (\Throwable $e) {
+            $this->logger->warning('Lien du galet message non ajouté ('.$e->getMessage().')', ['order' => $order->getReference()]);
+        }
+        $this->mailer->sendOrderConfirmation($order, $invoicePdf, $composePath);
         $this->mailer->sendNewOrderNotification($order, $this->shopEmail);
     }
 

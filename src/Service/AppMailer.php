@@ -11,6 +11,7 @@ use App\Entity\Order;
 use App\Entity\PebbleSighting;
 use App\Entity\ProgressEntry;
 use App\Entity\DateReminder;
+use App\Entity\GiftMessage;
 use App\Entity\WithdrawalDeclaration;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
@@ -147,7 +148,8 @@ final class AppMailer
     }
 
     /** @param array{0: string, 1: string}|null $invoicePdf [contenu, nom du fichier] : facture jointe (commande payée) */
-    public function sendOrderConfirmation(Order $order, ?array $invoicePdf = null): bool
+    /** @param string|null $giftMessagePath chemin de la page « galet message » (/message/ecrire/…) si l'option est activée */
+    public function sendOrderConfirmation(Order $order, ?array $invoicePdf = null, ?string $giftMessagePath = null): bool
     {
         $lang = $order->getLocale();
         $en = $lang === 'en';
@@ -165,6 +167,7 @@ final class AppMailer
             .'<tr><td style="padding-top:10px"><strong>Total</strong></td><td style="text-align:right;padding-top:10px"><strong>'.$total.'</strong></td></tr></table>'
             .($address === [] ? '' : '<p style="margin-top:20px"><strong>'.$addressTitle.'</strong><br>'.implode('<br>', array_map($this->e(...), $address)).'</p>')
             .$this->giftMessageHtml($order, $lang)
+            .($giftMessagePath !== null ? $this->giftMessageInvite($giftMessagePath, $lang) : '')
             .($order->getWorkshop() !== null ? $this->workshopNote($order, $lang)
                 : ($paid ? '<p style="font-size:13px;color:#6b5f50">'.($en ? 'Each pebble is hand-painted: we will e-mail you as soon as your parcel ships.' : 'Chaque galet étant peint à la main, nous vous écrirons dès l’envoi de votre colis.').'</p>' : ''))
             .($paid && $invoicePdf !== null && $en ? '<p style="font-size:13px;color:#6b5f50">Your invoice is attached (French invoice with English labels).</p>' : ''));
@@ -173,6 +176,7 @@ final class AppMailer
             ."\n$textLines\nTotal".($en ? ': ' : ' : ')."$total\n"
             .($address === [] ? '' : "\n$addressTitle".($en ? ':' : ' :')."\n".implode("\n", $address)."\n")
             .$this->giftMessageText($order, $lang)
+            .($giftMessagePath !== null ? "\n".($en ? 'A gift? Leave a written or voice message for the recipient (we slip a card with a QR code into the parcel):' : 'C’est un cadeau ? Laissez un message écrit ou vocal à la personne qui le recevra (une carte avec un QR code sera glissée dans le colis) :')."\n".rtrim($this->frontendUrl, '/').$giftMessagePath."\n" : '')
             .($order->getWorkshop() !== null ? "\n".strip_tags(str_replace(['<br>', '</p>'], ["\n", "\n"], $this->workshopNote($order, $lang))) : '');
         $subject = $order->getWorkshop() !== null
             ? ($en ? 'Your workshop booking ' : 'Votre réservation d’atelier ').$ref
@@ -309,6 +313,48 @@ final class AppMailer
             : "Bonjour {$entry->getName()},\n\n$seatsLeft place(s) viennent de se libérer pour l’atelier « {$w->getTitle()} » du {$w->whenLabel('fr')}. Les premiers à réserver les obtiennent :\n").$url."\n";
 
         return $this->send($entry->getEmail(), $entry->getName(), $en ? 'A seat is available: '.$w->getTitle() : 'Une place s’est libérée : '.$w->getTitle(), $text, $html, direct: true);
+    }
+
+    /** Galet message : invitation à écrire le message à scanner (e-mail de confirmation) */
+    private function giftMessageInvite(string $path, string $lang): string
+    {
+        $en = $lang === 'en';
+
+        return '<div style="margin-top:22px;padding:14px 16px;border:1px dashed #c9a96e;border-radius:10px;background:#fffaf1">'
+            .'<p style="margin:0 0 6px"><strong>'.($en ? '🎁 A gift? Add a message to scan' : '🎁 C’est un cadeau ? Ajoutez un message à scanner').'</strong></p>'
+            .'<p style="margin:0;font-size:14px">'.($en
+                ? 'Write a few words or record a voice message: we slip a card with a QR code into the parcel, and the recipient discovers your message by scanning it. You can change it until the parcel ships.'
+                : 'Écrivez quelques mots ou enregistrez un message vocal : une carte avec un QR code sera glissée dans le colis, et la personne qui reçoit le galet découvrira votre message en la scannant. Modifiable jusqu’à l’expédition.').'</p>'
+            .$this->button(rtrim($this->frontendUrl, '/').$path, $en ? 'Write my message' : 'Écrire mon message')
+            .'</div>';
+    }
+
+    /** Le destinataire d'un galet message dit merci : e-mail à l'acheteur (le texte n'est pas conservé sur le site) */
+    public function sendGiftMessageThanks(GiftMessage $m, string $text, ?string $name): bool
+    {
+        $order = $m->getOrder();
+        $en = $order->getLocale() === 'en';
+        $who = $name ?? $m->getToName();
+        $title = $en
+            ? ($who !== null ? $who.' says thank you!' : 'A thank-you for your message')
+            : ($who !== null ? $who.' vous dit merci !' : 'Un merci pour votre message');
+        $intro = $en
+            ? 'The person who received your pebble discovered your message and left you a few words:'
+            : 'La personne qui a reçu votre galet a découvert votre message et vous a laissé quelques mots :';
+        $html = $this->layout($this->e($title),
+            '<p>'.($en ? 'Hello ' : 'Bonjour ').$this->e($m->getFromName()).',</p><p>'.$intro.'</p>'
+            .'<p style="white-space:pre-line;font-style:italic;border-left:3px solid #e6d9c3;padding-left:12px">« '.$this->e($text).' »</p>'
+            .($who !== null ? '<p>— '.$this->e($who).'</p>' : '')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'Order ' : 'Commande ').$order->getReference().'. '.($en ? 'Your e-mail address was not shown to them.' : 'Votre adresse e-mail ne lui a pas été communiquée.').'</p>');
+        $text = ($en ? 'Hello ' : 'Bonjour ').$m->getFromName().",
+
+".$intro."
+
+« ".$text." »
+".($who !== null ? "— $who
+" : '');
+
+        return $this->send($order->getCustomerEmail(), $order->getCustomerName(), $title, $text, $html);
     }
 
     /** Petit message à glisser dans le colis cadeau (affiché seulement s'il y en a un) */

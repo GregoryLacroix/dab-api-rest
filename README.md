@@ -672,3 +672,14 @@ Activable dans le back-office (`features.muralSimulator`, désactivé par défau
 
 - Les motifs sont servis par `GET /api/mural-motifs/{index}` (fichier de `public/uploads`) pour recevoir les en-têtes CORS : sans eux, le navigateur refuserait d'exporter l'image composée.
 - Demande de devis : champ de fichier `simulation` (en plus des 4 photos), enregistré dans `quote_request.simulation` (migration `Version20261221130000`), affiché dans le back-office et dans l'e-mail à la boutique, supprimé avec la demande.
+
+## Galet message
+
+Activable dans le back-office (`features.giftMessages`, désactivé par défaut ; réglages `giftMessages` de `SiteContent` : `voice`, `maxSeconds` 15 à 180, `intro`/`introEn`). Après le paiement, l'acheteur écrit un message (1000 caractères) et/ou enregistre un vocal pour la personne qui reçoit le galet ; une carte avec un QR code (`/message/{token}`) est glissée dans le colis. Un message par commande (`gift_message`, migration `Version20261221200000`).
+
+- **Rédaction sans compte** : `/message/ecrire/{CMD-…}/{clé}` côté React, `GET|POST|DELETE /api/gift-messages/compose/{ref}/{clé}` côté API. La clé est un HMAC de l'id de commande avec `kernel.secret` (rien à stocker) : le lien est donné par `GET /api/payments/checkout/{session}` (champ `giftMessage`), dans l'e-mail de confirmation du paiement et dans `GET /api/auth/me/orders`. Modifiable jusqu'à l'expédition (`shippedAt`) ; commandes payées, non remboursées, hors ateliers.
+- **Vocal** : multipart `audio` (6 Mo au plus ; WebM/Opus, MP4/AAC, Ogg, MP3, WAV), rangé **hors du dossier public** dans `var/gift-messages/` (nom aléatoire) et servi par `GET /api/gift-messages/{token}/audio` (`BinaryFileResponse` : lecture par plages, indispensable sur iPhone). Le dossier `var/` n'est pas dans Git : il est conservé par `git pull`, mais pensez-y en cas de déménagement du serveur.
+- **Destinataire** : `GET /api/gift-messages/{token}` (les ouvertures ne sont comptées qu'après l'expédition : un essai de la carte avant l'envoi ne compte pas) et `POST …/thanks` `{ text, name }` → e-mail à l'acheteur, 3 fois au plus, texte non conservé (limiteur `contact`). Le message reste lisible si l'option est désactivée ensuite.
+- **Back-office** : `GET /api/admin/gift-messages` et `giftMessage` dans les commandes, **sans le contenu** (texte/vocal présents, ouvert ou non) ; la carte s'imprime depuis la commande ou la page « Galets messages ».
+- **Conservation** : `app:purge-data` supprime les messages (et leurs vocaux) écrits il y a plus de 24 mois (`--gift-messages-months`).
+- Limiteur `gift_message` (60 requêtes / 10 min par adresse IP) sur la page de rédaction.

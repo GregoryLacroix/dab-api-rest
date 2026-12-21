@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Repository\OrderRepository;
+use App\Service\GiftMessageService;
 use App\Service\PaymentService;
 use App\Service\StripeGateway;
 use Psr\Log\LoggerInterface;
@@ -22,6 +23,7 @@ final class PaymentController extends ApiController
         private readonly StripeGateway $stripe,
         private readonly LoggerInterface $logger,
         #[Autowire(service: 'limiter.order_status')] private readonly RateLimiterFactory $statusLimiter,
+        private readonly ?GiftMessageService $giftMessages = null,
     ) {
     }
 
@@ -43,6 +45,8 @@ final class PaymentController extends ApiController
             'refunded' => $order->getRefundedAt() !== null,
             'total' => $order->toArray()['total'],
             'customer' => ['email' => $order->getCustomerEmail()],
+            // Galet message : lien pour écrire le message à scanner (null si l'option est désactivée ou la commande non concernée)
+            'giftMessage' => $this->giftMessages?->composePath($order, $request->getPreferredLanguage(['fr', 'en']) ?? 'fr'),
         ]);
     }
 

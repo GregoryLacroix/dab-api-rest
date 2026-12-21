@@ -11,10 +11,12 @@ use App\Repository\ApiTokenRepository;
 use App\Repository\ContactMessageRepository;
 use App\Repository\QuoteRequestRepository;
 use App\Repository\ReviewRepository;
+use App\Service\GiftMessageService;
 use App\Service\CustomerPhotoService;
 use App\Service\QuoteService;
 use App\Entity\QuoteRequest;
 use App\Repository\FavoriteRepository;
+use App\Repository\GiftMessageRepository;
 use App\Repository\DateReminderRepository;
 use App\Repository\OAuthIdentityRepository;
 use App\Repository\OrderRepository;
@@ -50,6 +52,8 @@ final class AccountController extends ApiController
         private readonly DateReminderRepository $dateReminders,
         private readonly ReturnService $returnService,
         private readonly ReturnRequestRepository $returns,
+        private readonly ?GiftMessageService $giftMessages = null,
+        private readonly ?GiftMessageRepository $giftMessageRepo = null,
     ) {
     }
 
@@ -57,7 +61,7 @@ final class AccountController extends ApiController
     // Les paiements en ligne abandonnés (jamais payés, annulés) sont masqués : ce ne sont pas de vraies commandes.
     #[Route('/orders', name: 'api_account_orders', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
-    public function myOrders(): JsonResponse
+    public function myOrders(Request $request): JsonResponse
     {
         /** @var User $user */
         $user = $this->getUser();
@@ -66,10 +70,15 @@ final class AccountController extends ApiController
             static fn (Order $o) => !($o->getStatus() === OrderStatus::Cancelled && $o->getPaidAt() === null && $o->getStripeSessionId() !== null),
         );
 
+        // + galet message de chaque commande (lien pour l'écrire ou le relire)
+        $lang = $request->getPreferredLanguage(['fr', 'en']) ?? 'fr';
+        $gifts = $this->giftMessageRepo?->forOrders(array_values($real)) ?? [];
+
         // + droit de rétractation : ce qui peut encore être retourné, et les demandes de retour déjà faites
         return new JsonResponse(['items' => array_map(fn (Order $o) => $o->toArray() + [
             'returnable' => $this->returnService->returnable($o),
             'returns' => array_map(fn (ReturnRequest $r) => $r->toArray(), $this->returns->forOrder($o)),
+            'giftMessage' => $this->giftMessages?->accountInfo($o, $gifts[(int) $o->getId()] ?? null, $lang),
         ], array_values($real))], 200, ['Cache-Control' => 'no-store']);
     }
 

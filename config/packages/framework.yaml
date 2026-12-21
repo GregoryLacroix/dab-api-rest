@@ -82,6 +82,11 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
+        # Galet message : page de rédaction (lecture, enregistrement, envoi du vocal), par adresse IP
+        gift_message:
+            policy: sliding_window
+            limit: 60
+            interval: '10 minutes'
         # Suivi du paiement après le retour de Stripe (la page de confirmation interroge l'API quelques fois)
         order_status:
             policy: sliding_window
