@@ -206,7 +206,7 @@ final class QuoteService
     public function purge(array $quotes): void
     {
         foreach ($quotes as $quote) {
-            foreach ($quote->getPhotos() as $url) {
+            foreach ([...$quote->getPhotos(), ...($quote->getSimulation() !== null ? [$quote->getSimulation()] : [])] as $url) {
                 $file = basename((string) parse_url((string) $url, \PHP_URL_PATH));
                 if (preg_match('~^[a-f0-9]{32}(-opt)?\.(webp|jpg|png)$~', $file) && is_file($this->dir.'/'.$file)) {
                     @unlink($this->dir.'/'.$file);

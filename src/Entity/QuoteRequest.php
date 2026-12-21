@@ -67,6 +67,10 @@ class QuoteRequest
     #[ORM\Column(type: Types::JSON)]
     private array $photos = [];
 
+    /** Simulation de fresque composée par la personne (photo de son mur + motif placé), facultative */
+    #[ORM\Column(length: 500, nullable: true)]
+    private ?string $simulation = null;
+
     #[ORM\Column(length: 20, enumType: QuoteStatus::class)]
     private QuoteStatus $status = QuoteStatus::New;
 
@@ -155,6 +159,8 @@ class QuoteRequest
     public function getBudget(): ?string { return $this->budget; }
     public function getDesiredBy(): ?string { return $this->desiredBy; }
     public function getPhotos(): array { return $this->photos; }
+    public function getSimulation(): ?string { return $this->simulation; }
+    public function setSimulation(?string $url): static { $this->simulation = $url; return $this; }
     public function getStatus(): QuoteStatus { return $this->status; }
     public function setStatus(QuoteStatus $status): static { $this->status = $status; return $this; }
     public function getAmountCents(): ?int { return $this->amountCents; }
@@ -277,6 +283,7 @@ class QuoteRequest
             'budget' => $this->budget,
             'desiredBy' => $this->desiredBy,
             'photos' => $this->photos,
+            'simulation' => $this->simulation,
             'status' => $this->status->value,
             'amount' => $this->amountCents === null ? null : $this->amountCents / 100,
             'depositPercent' => $this->depositPercent,

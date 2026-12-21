@@ -418,6 +418,9 @@ final class AppMailer
             }
             $html .= '</p>';
         }
+        if ($withPhotos && $q->getSimulation() !== null) {
+            $html .= '<p style="font-size:14px"><strong>Simulation de la fresque :</strong><br><a href="'.$this->e($q->getSimulation()).'"><img src="'.$this->e($q->getSimulation()).'" alt="" style="max-width:100%;width:420px;border-radius:8px"></a></p>';
+        }
 
         return $html;
     }

@@ -69,6 +69,15 @@ final class QuoteController extends ApiController
         $raw = $request->files->get('photos');
         $files = array_values(array_filter(\is_array($raw) ? $raw : ($raw ? [$raw] : [])));
         $this->service->checkPhotos($files);
+        // Simulation de fresque (option du back-office) : une image composée dans le navigateur, en plus des photos
+        $sim = $this->content->isEnabled('muralSimulator') ? $request->files->get('simulation') : null;
+        if ($sim !== null) {
+            try {
+                $this->service->checkPhotos([$sim]);
+            } catch (ValidationFailedException) {
+                throw new ValidationFailedException(['simulation' => 'La simulation n’a pas pu être envoyée. Réessayez, ou envoyez votre demande sans elle.']);
+            }
+        }
         $urls = $this->service->storePhotos($files);
 
         $quote = (new QuoteRequest())->setRequest(
@@ -76,6 +85,9 @@ final class QuoteController extends ApiController
             $input->widthCm, $input->heightCm, $input->location !== '' ? $input->location : null, $input->description,
             $input->budget, $input->desiredBy !== '' ? $input->desiredBy : null, $urls,
         );
+        if ($sim !== null) {
+            $quote->setSimulation($this->service->storePhotos([$sim])[0] ?? null);
+        }
         $this->em->persist($quote);
         $this->em->flush();
 

@@ -665,3 +665,10 @@ Si la personne ne partage pas la position de son téléphone (ou si l'admin ne s
 ### Galets voyageurs : prochaine étape annoncée
 
 Le formulaire « J'ai trouvé ce galet » propose « Où allez-vous le redéposer ? » (facultatif, 120 caractères ; migration `Version20261220230000`). Le lieu est situé approximativement (Nominatim) ; la prochaine étape de la **dernière** découverte (`nextStop` dans les données du galet) s'affiche sur la page du galet et en pointillés clairs sur les cartes.
+
+## Simulation de fresque
+
+Activable dans le back-office (`features.muralSimulator`, désactivé par défaut ; il faut au moins un motif). Sur la page Devis, le client place un motif (`muralSimulator.motifs` de `SiteContent` : images envoyées par `/api/uploads`, idéalement PNG transparents) sur la photo de son mur, dans le navigateur (canvas : déplacer, taille, inclinaison, intensité). Sa photo n'est pas envoyée par la simulation : seule l'image finale l'est, s'il la joint.
+
+- Les motifs sont servis par `GET /api/mural-motifs/{index}` (fichier de `public/uploads`) pour recevoir les en-têtes CORS : sans eux, le navigateur refuserait d'exporter l'image composée.
+- Demande de devis : champ de fichier `simulation` (en plus des 4 photos), enregistré dans `quote_request.simulation` (migration `Version20261221130000`), affiché dans le back-office et dans l'e-mail à la boutique, supprimé avec la demande.

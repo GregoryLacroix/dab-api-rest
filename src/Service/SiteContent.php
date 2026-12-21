@@ -30,7 +30,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -97,6 +97,12 @@ final class SiteContent
             ['id' => 'trust', 'visible' => true],
             ['id' => 'nextMarket', 'visible' => true],
             ['id' => 'band', 'visible' => true],
+        ],
+        // Simulation de fresque (page Devis) : motifs que le client place sur la photo de son mur
+        'muralSimulator' => [
+            'intro' => 'Envoyez une photo de votre mur, choisissez un motif et placez-le où vous voulez : vous voyez tout de suite ce que ça donnerait chez vous !',
+            'introEn' => 'Upload a photo of your wall, choose a design and place it where you like: you instantly see what it would look like at home!',
+            'motifs' => [],
         ],
         'certificate' => ['technique' => 'Peint à la main à l’acrylique, détails au feutre Posca, vernis de protection.', 'signature' => 'Ambre'],
         // Parrainage : remise du filleul (%) sur sa première commande dès un minimum d'achat (€), bon d'achat offert au parrain (€)
@@ -377,6 +383,17 @@ final class SiteContent
                     'visible' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
             ]),
+            'muralSimulator' => new Assert\Collection(fields: [
+                'intro' => $opt(400), 'introEn' => $opt(400),
+                'motifs' => new Assert\Sequentially([
+                    new Assert\Type('array', message: 'Liste attendue.'),
+                    new Assert\Count(max: 16, maxMessage: '16 motifs au maximum.'),
+                    new Assert\All(constraints: [new Assert\Collection(fields: [
+                        'src' => [new Assert\NotBlank(message: 'Ajoutez l’image du motif.'), new Assert\Length(max: 500), new Assert\Regex(pattern: '~^https?://\S+$~', message: 'Adresse d’image invalide.')],
+                        'label' => $opt(60), 'labelEn' => $opt(60),
+                    ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
+                ]),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'certificate' => new Assert\Collection(fields: [
                 'technique' => $opt(400), 'signature' => $opt(60),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
@@ -416,6 +433,7 @@ final class SiteContent
                 'mystery' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'reminders' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'monthlyPebble' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'muralSimulator' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
