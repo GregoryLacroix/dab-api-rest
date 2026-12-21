@@ -34,6 +34,7 @@ final class PaymentService
         private readonly LoggerInterface $logger,
         #[Autowire('%env(CONTACT_EMAIL)%')] private readonly string $shopEmail,
         private readonly ?GiftMessageService $giftMessages = null,
+        private readonly ?CollectionService $collection = null,
     ) {
     }
 
@@ -263,6 +264,11 @@ final class PaymentService
             $this->referral->rewardFor($order); // commande d'un filleul : bon d'achat pour le parrain
         } catch (\Throwable $e) {
             $this->logger->error('Parrainage : bon d’achat non créé ('.$e->getMessage().')', ['order' => $order->getReference()]);
+        }
+        try {
+            $this->collection?->onOrderPaid($order); // « Ma collection » : badges, et bon d'achat si un palier récompensé est franchi
+        } catch (\Throwable $e) {
+            $this->logger->error('Collection : badges non enregistrés ('.$e->getMessage().')', ['order' => $order->getReference()]);
         }
         try {
             $this->certificates->issueForOrder($order); // certificats d'authenticité (si l'option est activée)

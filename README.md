@@ -683,3 +683,12 @@ Activable dans le back-office (`features.giftMessages`, désactivé par défaut 
 - **Back-office** : `GET /api/admin/gift-messages` et `giftMessage` dans les commandes, **sans le contenu** (texte/vocal présents, ouvert ou non) ; la carte s'imprime depuis la commande ou la page « Galets messages ».
 - **Conservation** : `app:purge-data` supprime les messages (et leurs vocaux) écrits il y a plus de 24 mois (`--gift-messages-months`).
 - Limiteur `gift_message` (60 requêtes / 10 min par adresse IP) sur la page de rédaction.
+
+## Ma collection (badges)
+
+Activable dans le back-office (`features.collection`, désactivé par défaut ; réglages `collection` de `SiteContent` : `rewards.collector` / `rewards.bigCollector` en euros, 0 = aucun bon, et `disabled` = badges masqués). Onglet « Ma collection » de Mon compte : `GET /api/auth/me/collection` (vitrine des galets achetés avec certificats et carnet de suivi, badges avec progression).
+
+- **Badges** : liste et objectifs dans `CollectionService::BADGES` (libellés dans les traductions React `collection.badge.<id>`). Ils se calculent à partir des commandes payées et de l'activité (avis et photos publiés, parrainage, galet message, carte cadeau achetée, atelier, acompte de fresque) ; un badge lié à une option éteinte est masqué. Les badges obtenus sont enregistrés dans `user_badge` (migration `Version20261221220000`) : date, « Nouveau ! » jusqu'à l'ouverture de la collection, bon offert.
+- **Bons d'achat** : au paiement (`PaymentService` → `CollectionService::onOrderPaid`), seulement si **cette commande** fait franchir le palier récompensé (5 ou 10 galets) ; carte cadeau d'un an créée et envoyée par e-mail (`sendCollectionReward`). Rien de rétroactif.
+- **Back-office** : `GET /api/admin/collection` (clients par badge, derniers bons).
+- **Rattrapage** : `php bin/console app:collection:sync --env=prod` enregistre les badges déjà mérités par les clients existants (sans bon ni e-mail), à lancer une fois après l'activation.

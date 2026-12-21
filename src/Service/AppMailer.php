@@ -1013,6 +1013,28 @@ final class AppMailer
         return $this->send($referrer->getEmail(), $referrer->getName(), 'Merci pour votre parrainage : votre bon d’achat de '.$amount, $text, $html);
     }
 
+    /** « Ma collection » : palier franchi (5 ou 10 galets), avec le bon d'achat offert */
+    public function sendCollectionReward(User $user, string $badge, string $emoji, int $pebbles, ?GiftCard $card): bool
+    {
+        if ($card === null) {
+            return false;
+        }
+        $amount = $this->eur($card->getInitialCents() / 100);
+        $title = $badge === 'bigCollector' ? 'Grand collectionneur' : 'Collectionneur';
+        $expires = $card->getExpiresAt()?->setTimezone(new \DateTimeZone('Europe/Paris'))->format('d/m/Y');
+        $url = rtrim($this->frontendUrl, '/').'/mon-compte?onglet=collection';
+        $html = $this->layout($emoji.' Bravo, vous êtes '.$title.' !',
+            '<p>Bonjour '.$this->e($user->getName()).', votre collection compte maintenant <strong>'.$pebbles.' galets</strong> peints à la main. Merci pour votre fidélité !</p>'
+            .'<p>Pour fêter ça, voici un bon d’achat de <strong>'.$amount.'</strong>, à saisir dans le panier (champ « code promo ou carte cadeau ») :</p>'
+            .'<p style="font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;padding:14px;border:2px dashed #c9a96e;border-radius:12px">'.$this->e($card->getCode()).'</p>'
+            .($expires ? '<p style="font-size:13px;color:#6b5f50">Valable jusqu’au '.$expires.', en une ou plusieurs fois.</p>' : '')
+            .$this->button($url, 'Voir ma collection'));
+        $text = "Bonjour {$user->getName()},\n\nVotre collection compte maintenant $pebbles galets : bravo, vous êtes $title !\n\n"
+            ."Votre bon d'achat de $amount : {$card->getCode()}\n".($expires ? "Valable jusqu'au $expires.\n" : '')."\nMa collection : $url\n";
+
+        return $this->send($user->getEmail(), $user->getName(), $emoji.' Bravo, vous êtes '.$title.' : un bon d’achat de '.$amount.' pour vous', $text, $html);
+    }
+
     /** Galet voyageur trouvé : prévient l'atelier (photo éventuelle à valider) */
     public function sendPebbleSighting(PebbleSighting $s, string $shopEmail): bool
     {

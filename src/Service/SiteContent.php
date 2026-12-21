@@ -30,7 +30,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -104,6 +104,8 @@ final class SiteContent
             'introEn' => 'Upload a photo of your wall, choose a design and place it where you like: you instantly see what it would look like at home!',
             'motifs' => [],
         ],
+        // Ma collection : bons d'achat offerts aux paliers (en euros, 0 = aucun) et badges masqués
+        'collection' => ['rewards' => ['collector' => 0, 'bigCollector' => 0], 'disabled' => []],
         // Galet message : message écrit et/ou vocal laissé par l'acheteur, carte avec QR code dans le colis
         'giftMessages' => [
             'voice' => true,
@@ -401,6 +403,16 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ]),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'collection' => new Assert\Collection(fields: [
+                'rewards' => new Assert\Collection(fields: [
+                    'collector' => [new Assert\Type(type: ['int', 'float'], message: 'Nombre attendu.'), new Assert\Range(min: 0, max: 100, notInRangeMessage: 'Entre 0 et 100 €.')],
+                    'bigCollector' => [new Assert\Type(type: ['int', 'float'], message: 'Nombre attendu.'), new Assert\Range(min: 0, max: 100, notInRangeMessage: 'Entre 0 et 100 €.')],
+                ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+                'disabled' => new Assert\Sequentially([
+                    new Assert\Type('array', message: 'Liste attendue.'),
+                    new Assert\All(constraints: [new Assert\Choice(choices: array_keys(CollectionService::BADGES), message: 'Badge inconnu.')]),
+                ]),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftMessages' => new Assert\Collection(fields: [
                 'voice' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'maxSeconds' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 15, max: 180, notInRangeMessage: 'Entre 15 et 180 secondes.')],
@@ -447,6 +459,7 @@ final class SiteContent
                 'monthlyPebble' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'muralSimulator' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'giftMessages' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'collection' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
