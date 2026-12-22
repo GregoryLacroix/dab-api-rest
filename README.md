@@ -692,3 +692,12 @@ Activable dans le back-office (`features.collection`, désactivé par défaut ; 
 - **Bons d'achat** : au paiement (`PaymentService` → `CollectionService::onOrderPaid`), seulement si **cette commande** fait franchir le palier récompensé (5 ou 10 galets) ; carte cadeau d'un an créée et envoyée par e-mail (`sendCollectionReward`). Rien de rétroactif.
 - **Back-office** : `GET /api/admin/collection` (clients par badge, derniers bons).
 - **Rattrapage** : `php bin/console app:collection:sync --env=prod` enregistre les badges déjà mérités par les clients existants (sans bon ni e-mail), à lancer une fois après l'activation.
+
+## Vote du prochain motif
+
+Activable dans le back-office (`features.polls`, désactivé par défaut). Tables `poll`, `poll_option`, `poll_vote` (migration `Version20261221230000`). Bloc d'accueil `poll` (ordre réglable dans Site → Page d'accueil).
+
+- **Public** : `GET /api/polls?voter=<clé>` (vote en cours, ou dernier résultat pendant 45 jours, et votes passés), `POST /api/polls/{id}/vote` `{ option, voter }`, `POST /api/polls/{id}/subscribe` `{ voter, email, consent }`. Les résultats restent cachés tant que ce navigateur n'a pas voté ; le gagnant est annoncé à la date de fin.
+- **Un vote par navigateur** : clé aléatoire gardée par le navigateur (seule son empreinte SHA-256 est stockée), et `PollService::MAX_PER_IP` (5) votes au plus par connexion (empreinte HMAC de l'IP, jamais l'IP elle-même). Limiteur `poll_vote`. Un client connecté qui vote gagne le badge « Juré » (Ma collection).
+- **Back-office** : `GET|POST /api/admin/polls`, `PUT|DELETE /api/admin/polls/{id}` (2 à 4 esquisses ; une esquisse qui a des voix ne peut pas être retirée), `POST /api/admin/polls/{id}/announce` `{ productId }` : relie le galet gagnant et prévient une fois les votants inscrits (`sendPollWinner`), puis efface leurs e-mails.
+- **Conservation** : `app:purge-data` efface les empreintes de connexion (et e-mails restants) des votes terminés depuis plus de 6 mois (`--poll-months`) ; les votes restent comptés, anonymes.

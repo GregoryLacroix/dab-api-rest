@@ -49,6 +49,7 @@ final class CollectionService
         'sponsor' => ['🤝', 'referral', 'referred', 1],
         'workshop' => ['🖌️', 'workshops', 'workshop', 1],
         'mural' => ['🏠', 'quotes', 'mural', 1],
+        'juror' => ['🗳️', 'polls', 'votes', 1],
     ];
     /** Badges qui peuvent être récompensés par un bon d'achat (réglage du back-office) */
     public const REWARDABLE = ['collector', 'bigCollector'];
@@ -327,6 +328,8 @@ final class CollectionService
             'review' => array_filter($this->reviews->findForUser($user), static fn ($r) => $r->getStatus() === ReviewStatus::Approved) !== [],
             'referred' => $referred,
             'workshop' => \count($paid) > \count($shop),
+            'votes' => (int) $this->em->createQueryBuilder()->select('COUNT(v.id)')->from(\App\Entity\PollVote::class, 'v')->where('v.user = :u')
+                ->setParameter('u', $user)->getQuery()->getSingleScalarResult(),
             'mural' => $user->isVerified() && array_filter($this->quotes->findByEmail($user->getEmail()), static fn ($q) => $q->getDepositPaidAt() !== null) !== [],
         ], $shop];
     }

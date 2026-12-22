@@ -87,6 +87,11 @@ framework:
             policy: sliding_window
             limit: 60
             interval: '10 minutes'
+        # Vote du prochain motif : vote et « prévenez-moi » (par adresse IP)
+        poll_vote:
+            policy: sliding_window
+            limit: 20
+            interval: '10 minutes'
         # Suivi du paiement après le retour de Stripe (la page de confirmation interroge l'API quelques fois)
         order_status:
             policy: sliding_window

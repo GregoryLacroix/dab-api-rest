@@ -12,6 +12,8 @@ use App\Entity\PebbleSighting;
 use App\Entity\ProgressEntry;
 use App\Entity\DateReminder;
 use App\Entity\GiftMessage;
+use App\Entity\Poll;
+use App\Entity\PollVote;
 use App\Entity\WithdrawalDeclaration;
 use App\Entity\QuoteRequest;
 use App\Entity\Review;
@@ -1011,6 +1013,45 @@ final class AppMailer
             ."Votre bon d'achat de $amount : {$card->getCode()}\n".($expires ? "Valable jusqu'au $expires.\n" : '')."\nBoutique : $url\n";
 
         return $this->send($referrer->getEmail(), $referrer->getName(), 'Merci pour votre parrainage : votre bon d’achat de '.$amount, $text, $html);
+    }
+
+    /** Vote du prochain motif : le galet gagnant est en vente (votants qui l'ont demandé) */
+    public function sendPollWinner(PollVote $vote, Poll $poll, Product $product): bool
+    {
+        $email = $vote->getEmail();
+        if ($email === null) {
+            return false;
+        }
+        $en = $vote->getLang() === 'en';
+        $winner = '';
+        $max = -1;
+        foreach ($poll->getOptions() as $o) {
+            if ($o->getVotes() > $max) {
+                $max = $o->getVotes();
+                $winner = ($en ? ($o->getLabelEn() ?: $o->getLabel()) : $o->getLabel());
+            }
+        }
+        $chose = $vote->getOption()->getVotes() === $max;
+        $url = $this->siteUrl($vote->getLang(), '/produits/'.$product->getId(), '/en/shop/'.$product->getId());
+        $image = null;
+        foreach ($product->getImages() as $img) {
+            if (!empty($img['src'])) {
+                $image = (string) $img['src'];
+                break;
+            }
+        }
+        $title = $en ? 'The pebble you voted for is here!' : 'Le galet choisi par les votes est en vente !';
+        $intro = $en
+            ? ($chose ? 'You voted for it, and it won: « '.$this->e($winner).' » is now painted and on sale.' : 'The votes have spoken: « '.$this->e($winner).' » is now painted and on sale.')
+            : ($chose ? 'Vous avez voté pour lui, et il a gagné : « '.$this->e($winner).' » est peint et en vente.' : 'Les votes ont parlé : « '.$this->e($winner).' » est peint et en vente.');
+        $html = $this->layout($title, '<p>'.$intro.'</p>'
+            .($image !== null ? '<p><img src="'.$this->e($image).'" alt="" style="max-width:100%;width:280px;border-radius:12px"></p>' : '')
+            .'<p>'.($en ? 'As promised, you are among the first to know. Each piece is unique: don’t wait too long!' : 'Comme promis, vous êtes parmi les premiers prévenus. Chaque pièce est unique : ne tardez pas trop !').'</p>'
+            .$this->button($url, $en ? 'See the pebble' : 'Voir le galet')
+            .'<p style="font-size:13px;color:#6b5f50">'.($en ? 'You asked to be notified when voting. This is the only e-mail: your address has now been deleted.' : 'Vous avez demandé à être prévenu·e en votant. C’est le seul e-mail : votre adresse est maintenant effacée.').'</p>');
+        $text = strip_tags(str_replace('&amp;', '&', $intro))."\n\n$url\n";
+
+        return $this->send($email, '', $title, $text, $html);
     }
 
     /** « Ma collection » : palier franchi (5 ou 10 galets), avec le bon d'achat offert */
