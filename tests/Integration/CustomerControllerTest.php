@@ -73,6 +73,12 @@ final class CustomerControllerTest extends WebTestCase
         self::assertCount(4, $card['orders']); // la fiche montre tout, y compris en attente et annulée
         self::assertSame(2, $card['orders'] === [] ? 0 : \count(array_filter($card['orders'], fn (array $o) => \in_array($o['status'], ['payée', 'livrée'], true))));
         self::assertEquals(43, $card['spent']);
+        // Fiche complète : rubriques toujours présentes (vides ici), panier moyen des commandes payées
+        foreach (['workshops', 'waitlist', 'quotes', 'reviews', 'photos', 'messages', 'badges'] as $key) {
+            self::assertIsArray($card['activity'][$key], $key);
+        }
+        self::assertEquals(21.5, $card['activity']['averageBasket']);
+        self::assertNotNull($card['activity']['firstOrderAt']);
         self::assertNull($this->get('/api/admin/customers/'.$this->admin->getId())['newsletter']);
     }
 

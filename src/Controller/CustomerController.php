@@ -2,15 +2,23 @@
 
 namespace App\Controller;
 
+use App\Entity\ContactMessage;
+use App\Entity\CustomerPhoto;
 use App\Entity\Money;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
+use App\Entity\QuoteRequest;
+use App\Entity\Review;
 use App\Entity\User;
+use App\Entity\UserBadge;
+use App\Entity\WorkshopWaitlist;
+use App\Service\CollectionService;
 use App\Repository\OAuthIdentityRepository;
 use App\Repository\CustomerNoteRepository;
 use App\Repository\OrderRepository;
 use App\Repository\SubscriberRepository;
 use App\Repository\UserRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -77,9 +85,9 @@ final class CustomerController extends ApiController
         ]);
     }
 
-    // Fiche d'un client : mêmes informations + la liste de toutes ses commandes
+    // Fiche complète d'un client : compte, commandes, ateliers, devis, avis, photos, messages et badges de sa collection
     #[Route('/{id}', name: 'api_customers_show', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function show(int $id): JsonResponse
+    public function show(int $id, EntityManagerInterface $em): JsonResponse
     {
         $user = $this->users->find($id) ?? throw new NotFoundHttpException('Client introuvable.');
         $orders = $this->orders->forPeople([$id], [mb_strtolower($user->getEmail())]);
@@ -93,8 +101,61 @@ final class CustomerController extends ApiController
                 'status' => $o->getStatus()->value,
                 'total' => Money::fromCents($o->getTotalCents()),
                 'refunded' => $o->getRefundedAt() !== null,
+                'workshop' => $o->getWorkshop()?->getTitle(),
             ], $orders),
+            'activity' => $this->activity($user, $orders, $em),
         ]));
+    }
+
+    /**
+     * Tout ce que le client a fait d'autre sur le site (une requête par rubrique, sur un seul client).
+     *
+     * @param Order[] $orders
+     */
+    private function activity(User $user, array $orders, EntityManagerInterface $em): array
+    {
+        $email = mb_strtolower($user->getEmail());
+        $date = static fn (?\DateTimeInterface $d) => $d?->format(\DATE_ATOM);
+        $rows = static function (string $entity, string $select, string $where, array $params, string $order, ?array $join = null) use ($em): array {
+            $qb = $em->createQueryBuilder()->select($select)->from($entity, 'x')->where($where)->orderBy($order, 'DESC')->setMaxResults(50);
+            foreach ($params as $k => $v) {
+                $qb->setParameter($k, $v);
+            }
+            if ($join !== null) {
+                $qb->leftJoin($join[0], $join[1]);
+            }
+
+            return $qb->getQuery()->getArrayResult();
+        };
+        $val = static fn (mixed $v) => $v instanceof \BackedEnum ? $v->value : $v; // énumérations : selon la version de Doctrine, objet ou texte
+
+        $paid = array_values(array_filter($orders, static fn (Order $o) => $o->getRefundedAt() === null
+            && \in_array($o->getStatus(), [OrderStatus::Paid, OrderStatus::Shipped, OrderStatus::Delivered], true)));
+        $first = $paid === [] ? null : end($paid);
+
+        return [
+            'firstOrderAt' => $date($first?->getCreatedAt()),
+            'averageBasket' => $paid === [] ? 0 : Money::fromCents(intdiv(array_sum(array_map(static fn (Order $o) => $o->getTotalCents(), $paid)), \count($paid))),
+            'workshops' => array_values(array_map(static fn (Order $o) => [
+                'order' => $o->getReference(), 'title' => $o->getWorkshop()->getTitle(), 'startsAt' => $date($o->getWorkshop()->getStartsAt()),
+                'status' => $o->getStatus()->value, 'refunded' => $o->getRefundedAt() !== null,
+            ], array_filter($orders, static fn (Order $o) => $o->getWorkshop() !== null))),
+            'waitlist' => array_map(static fn (array $w) => ['title' => $w['title'], 'seats' => $w['seats'],
+                // heure de l'atelier stockée en heure de Paris (comme Workshop::getStartsAt())
+                'startsAt' => (new \DateTimeImmutable($w['startsAt']->format('Y-m-d H:i:s'), new \DateTimeZone(\App\Entity\Workshop::TZ)))->format(\DATE_ATOM)],
+                $rows(WorkshopWaitlist::class, 'x.seats, w.title, w.startsAt', 'x.email = :e', ['e' => $email], 'x.id', ['x.workshop', 'w'])),
+            'quotes' => array_map(static fn (array $q) => ['id' => 'DEV-'.(QuoteRequest::REF_OFFSET + $q['id']), 'date' => $date($q['createdAt']),
+                'status' => $val($q['status']), 'projectType' => $q['projectType']],
+                $rows(QuoteRequest::class, 'x.id, x.createdAt, x.status, x.projectType', 'LOWER(x.email) = :e', ['e' => $email], 'x.id')),
+            'reviews' => array_map(static fn (array $r) => ['id' => $r['id'], 'product' => $r['product'], 'rating' => $r['rating'], 'status' => $val($r['status']), 'date' => $date($r['createdAt'])],
+                $rows(Review::class, 'x.id, x.rating, x.status, x.createdAt, p.name AS product', 'x.user = :u', ['u' => $user], 'x.id', ['x.product', 'p'])),
+            'photos' => array_map(static fn (array $p) => ['id' => $p['id'], 'image' => $p['image'], 'product' => $p['product'], 'status' => $p['status'], 'date' => $date($p['createdAt'])],
+                $rows(CustomerPhoto::class, 'x.id, x.image, x.status, x.createdAt, p.name AS product', 'x.user = :u', ['u' => $user], 'x.id', ['x.product', 'p'])),
+            'messages' => array_map(static fn (array $m) => ['id' => $m['id'], 'subject' => ContactMessage::SUBJECTS[$m['subject']] ?? 'Autre demande', 'read' => $m['isRead'], 'date' => $date($m['createdAt'])],
+                $rows(ContactMessage::class, 'x.id, x.subject, x.isRead, x.createdAt', 'LOWER(x.email) = :e', ['e' => $email], 'x.id')),
+            'badges' => array_map(static fn (array $b) => ['badge' => $b['badge'], 'emoji' => CollectionService::BADGES[$b['badge']][0] ?? '🏅', 'earnedAt' => $date($b['earnedAt'])],
+                $rows(UserBadge::class, 'x.badge, x.earnedAt', 'x.user = :u', ['u' => $user], 'x.earnedAt')),
+        ];
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
