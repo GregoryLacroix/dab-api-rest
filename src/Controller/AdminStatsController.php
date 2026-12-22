@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Money;
 use App\Entity\Order;
 use App\Repository\CategoryRepository;
+use App\Service\AdminTodoService;
 use App\Service\AnalyticsService;
 use App\Service\StatsPdfService;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -65,6 +66,14 @@ final class AdminStatsController extends ApiController
             'travelers' => $sightings->countPendingPhotos(),       // photos de galets voyageurs à valider
             'withdrawals' => $withdrawals->countNew(),             // rétractations en ligne à traiter
         ], 200, ['Cache-Control' => 'no-store']);
+    }
+
+    // Tableau de bord « À faire aujourd'hui » : tâches en attente (commandes à expédier, devis, avis…) avec le lien vers la bonne page
+    #[Route('/api/admin/todo', name: 'api_admin_todo', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function todo(AdminTodoService $todo): JsonResponse
+    {
+        return new JsonResponse($todo->today(), 200, ['Cache-Control' => 'no-store']);
     }
 
     // Statistiques détaillées : ?period=7|30|90|365|all (30 par défaut)
