@@ -96,6 +96,13 @@ class OrderRepository extends ServiceEntityRepository
     }
 
     /** Commandes à traiter : payées, et celles enregistrées sans paiement en ligne (« en attente » sans session Stripe) */
+    /** Commandes payées à expédier (hors réservations d'ateliers) : pastille « Commandes » du back-office */
+    public function countToShip(): int
+    {
+        return (int) $this->createQueryBuilder('o')->select('COUNT(o.id)')->where('o.status = :paid')->andWhere('o.workshop IS NULL')
+            ->setParameter('paid', OrderStatus::Paid->value)->getQuery()->getSingleScalarResult();
+    }
+
     public function countToHandle(): int
     {
         return (int) $this->createQueryBuilder('o')->select('COUNT(o.id)')

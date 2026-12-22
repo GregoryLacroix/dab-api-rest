@@ -54,9 +54,10 @@ final class AdminStatsController extends ApiController
     #[IsGranted('ROLE_ADMIN')]
     public function badges(ContactMessageRepository $messages, ReviewRepository $reviews, ReturnRequestRepository $returns,
         QuoteRequestRepository $quotes, StockAlertRepository $alerts, CustomerPhotoRepository $photos, PebbleSightingRepository $sightings,
-        WithdrawalDeclarationRepository $withdrawals): JsonResponse
+        WithdrawalDeclarationRepository $withdrawals, OrderRepository $orders): JsonResponse
     {
         return new JsonResponse([
+            'orders' => $orders->countToShip(),                    // commandes payées à expédier (barre du bas sur téléphone)
             'messages' => $messages->count(['isRead' => false]),   // messages non lus
             'reviews' => $reviews->countPending(),                 // avis à modérer
             'returns' => $returns->countNew(),                     // retours en attente de décision
