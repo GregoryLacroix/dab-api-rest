@@ -7,6 +7,7 @@ use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Entity\User;
 use App\Repository\OAuthIdentityRepository;
+use App\Repository\CustomerNoteRepository;
 use App\Repository\OrderRepository;
 use App\Repository\SubscriberRepository;
 use App\Repository\UserRepository;
@@ -31,6 +32,7 @@ final class CustomerController extends ApiController
         private readonly OrderRepository $orders,
         private readonly SubscriberRepository $subscribers,
         private readonly OAuthIdentityRepository $identities,
+        private readonly ?CustomerNoteRepository $notes = null,
     ) {
     }
 
@@ -66,9 +68,11 @@ final class CustomerController extends ApiController
         $stats = $this->stats($people);
         $news = $this->newsletter($people);
         $providers = $this->providers($people);
+        $notes = $this->notes?->notesFor(array_map(static fn (User $u) => $u->getEmail(), $people)) ?? []; // notes privées
 
         return new JsonResponse([
-            'data' => array_map(fn (User $u) => $this->row($u, $stats[$u->getId()], $news[$u->getEmail()] ?? null, $providers[$u->getId()] ?? []), $people),
+            'data' => array_map(fn (User $u) => $this->row($u, $stats[$u->getId()], $news[$u->getEmail()] ?? null, $providers[$u->getId()] ?? [])
+                + ['note' => $notes[mb_strtolower($u->getEmail())] ?? null], $people),
             'meta' => ['page' => $page, 'perPage' => $perPage, 'total' => $total, 'pageCount' => max(1, (int) ceil($total / $perPage))],
         ]);
     }
@@ -81,6 +85,7 @@ final class CustomerController extends ApiController
         $orders = $this->orders->forPeople([$id], [mb_strtolower($user->getEmail())]);
 
         return new JsonResponse($this->row($user, $this->stats([$user], $orders)[$id], $this->newsletter([$user])[$user->getEmail()] ?? null, $this->providers([$user])[$id] ?? []) + [
+            'note' => $this->notes?->findByEmail($user->getEmail())?->getNote(),
             'orders' => array_map(fn (Order $o) => [
                 'id' => $o->getReference(),
                 'date' => $o->getCreatedAt()->format(\DATE_ATOM),

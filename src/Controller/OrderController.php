@@ -6,6 +6,7 @@ use App\Dto\OrderInput;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Entity\User;
+use App\Repository\CustomerNoteRepository;
 use App\Repository\GiftMessageRepository;
 use App\Repository\OrderRepository;
 use App\Service\ApiValidator;
@@ -45,6 +46,7 @@ final class OrderController extends ApiController
         #[Autowire(service: 'limiter.order')] private readonly RateLimiterFactory $orderLimiter,
         #[Autowire(service: 'limiter.order_track')] private readonly RateLimiterFactory $trackLimiter,
         private readonly ?GiftMessageRepository $giftMessages = null,
+        private readonly ?CustomerNoteRepository $customerNotes = null,
     ) {
     }
 
@@ -121,20 +123,47 @@ final class OrderController extends ApiController
                 ?? throw new ValidationFailedException(['status' => 'Statut invalide.']);
         }
 
-        // + galet message (carte à glisser dans le colis), sans son contenu
-        return $this->paginate($this->orders->search($status, $request->query->get('q')), $request, fn (Order $o) => $this->withGiftMessage($o), 10);
+        // + galet message (carte à glisser dans le colis), sans son contenu, et notes privées
+        return $this->paginate($this->orders->search($status, $request->query->get('q')), $request, fn (Order $o) => $this->adminArray($o), 10);
     }
 
     #[Route('/{ref}', name: 'api_orders_show', requirements: ['ref' => 'CMD-\d+'], methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function show(string $ref): JsonResponse
     {
-        return new JsonResponse($this->withGiftMessage($this->find($ref)));
+        return new JsonResponse($this->adminArray($this->find($ref)));
     }
 
-    private function withGiftMessage(Order $o): array
+    /** @var array<string, string> notes des clients déjà lues pendant cette requête (une liste de 10 commandes = peu de clients) */
+    private array $notesSeen = [];
+
+    // Vue du back-office : la commande + carte galet message + notes privées (commande, client). Jamais renvoyée au client.
+    private function adminArray(Order $o): array
     {
-        return $o->toArray() + ['giftMessage' => $this->giftMessages?->forOrder($o)?->toAdminArray()];
+        $email = mb_strtolower($o->getCustomerEmail());
+        $this->notesSeen[$email] ??= $this->customerNotes?->findByEmail($email)?->getNote() ?? '';
+
+        return $o->toArray() + [
+            'giftMessage' => $this->giftMessages?->forOrder($o)?->toAdminArray(),
+            'adminNote' => $o->getAdminNote(),
+            'customerNote' => $this->notesSeen[$email] !== '' ? $this->notesSeen[$email] : null,
+        ];
+    }
+
+    // Note privée sur la commande : { note } (vide = supprimée)
+    #[Route('/{ref}/note', name: 'api_orders_note', requirements: ['ref' => 'CMD-\d+'], methods: ['PUT'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function note(string $ref, Request $request): JsonResponse
+    {
+        $order = $this->find($ref);
+        $note = $this->body($request)['note'] ?? '';
+        if (!\is_string($note) || mb_strlen($note) > 2000) {
+            throw new ValidationFailedException(['note' => 'Note de 2 000 caractères au plus.']);
+        }
+        $order->setAdminNote($note);
+        $this->em->flush();
+
+        return new JsonResponse(['adminNote' => $order->getAdminNote()]);
     }
 
     // { "status": "expédiée", "tracking": { "carrier": "Colissimo", "number": "6A12345678901", "url": "https://…" (facultatif) }, "notify": true }

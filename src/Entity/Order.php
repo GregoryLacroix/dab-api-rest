@@ -77,6 +77,10 @@ class Order
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $phone = null;
 
+    // Note privée du back-office sur cette commande (jamais montrée au client : absente de toArray())
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $adminNote = null;
+
     // Réservation d'atelier : la session réservée (les lignes portent workshopId au lieu de productId, et il n'y a pas de livraison)
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
@@ -273,6 +277,8 @@ class Order
     public function getDiscountCents(): int { return $this->bundleCents + $this->promoCents + $this->giftCents; }
     public function getPhone(): ?string { return $this->phone; }
     public function setPhone(?string $p): static { $this->phone = $p; return $this; }
+    public function getAdminNote(): ?string { return $this->adminNote; }
+    public function setAdminNote(?string $note): static { $note = trim((string) $note); $this->adminNote = $note === '' ? null : mb_substr($note, 0, 2000); return $this; }
     public function getWorkshop(): ?Workshop { return $this->workshop; }
     public function setWorkshop(?Workshop $w): static { $this->workshop = $w; return $this; }
     /** Réservation d'atelier (pas d'envoi de colis) */
