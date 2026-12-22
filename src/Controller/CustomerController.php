@@ -84,7 +84,8 @@ final class CustomerController extends ApiController
         $user = $this->users->find($id) ?? throw new NotFoundHttpException('Client introuvable.');
         $orders = $this->orders->forPeople([$id], [mb_strtolower($user->getEmail())]);
 
-        return new JsonResponse($this->row($user, $this->stats([$user], $orders)[$id], $this->newsletter([$user])[$user->getEmail()] ?? null, $this->providers([$user])[$id] ?? []) + [
+        // array_replace (et non « + ») : « orders » doit REMPLACER le nombre de commandes de row() par leur liste
+        return new JsonResponse(array_replace($this->row($user, $this->stats([$user], $orders)[$id], $this->newsletter([$user])[$user->getEmail()] ?? null, $this->providers([$user])[$id] ?? []), [
             'note' => $this->notes?->findByEmail($user->getEmail())?->getNote(),
             'orders' => array_map(fn (Order $o) => [
                 'id' => $o->getReference(),
@@ -93,7 +94,7 @@ final class CustomerController extends ApiController
                 'total' => Money::fromCents($o->getTotalCents()),
                 'refunded' => $o->getRefundedAt() !== null,
             ], $orders),
-        ]);
+        ]));
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
