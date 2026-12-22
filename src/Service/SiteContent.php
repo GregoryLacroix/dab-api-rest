@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class SiteContent
 {
     /** Blocs de la page d'accueil que l'admin peut ordonner et masquer */
-    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
+    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'poll', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
 
     public const DEFAULTS = [
         'hero' => [
@@ -30,7 +30,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -89,6 +89,7 @@ final class SiteContent
         'homeSections' => [
             ['id' => 'pebbleOfMonth', 'visible' => true],
             ['id' => 'latest', 'visible' => true],
+            ['id' => 'poll', 'visible' => true],
             ['id' => 'giftFinder', 'visible' => true],
             ['id' => 'paintStory', 'visible' => true],
             ['id' => 'photos', 'visible' => true],
@@ -104,6 +105,8 @@ final class SiteContent
             'introEn' => 'Upload a photo of your wall, choose a design and place it where you like: you instantly see what it would look like at home!',
             'motifs' => [],
         ],
+        // Référencement : description de l'accueil dans les résultats de Google (vide : texte par défaut du site)
+        'seo' => ['description' => '', 'descriptionEn' => ''],
         // Ma collection : bons d'achat offerts aux paliers (en euros, 0 = aucun) et badges masqués
         'collection' => ['rewards' => ['collector' => 0, 'bigCollector' => 0], 'disabled' => []],
         // Galet message : message écrit et/ou vocal laissé par l'acheteur, carte avec QR code dans le colis
@@ -403,6 +406,7 @@ final class SiteContent
                     ], extraFieldsMessage: $extra, missingFieldsMessage: $missing)]),
                 ]),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'seo' => new Assert\Collection(fields: ['description' => $opt(200), 'descriptionEn' => $opt(200)], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'collection' => new Assert\Collection(fields: [
                 'rewards' => new Assert\Collection(fields: [
                     'collector' => [new Assert\Type(type: ['int', 'float'], message: 'Nombre attendu.'), new Assert\Range(min: 0, max: 100, notInRangeMessage: 'Entre 0 et 100 €.')],
@@ -460,6 +464,7 @@ final class SiteContent
                 'muralSimulator' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'giftMessages' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'collection' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'polls' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),
