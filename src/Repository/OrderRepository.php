@@ -27,6 +27,12 @@ class OrderRepository extends ServiceEntityRepository
             $qb->andWhere('o.status = :status')->setParameter('status', $status->value);
         }
         $q = $q === null ? '' : trim($q);
+        // « CMD » seul : toutes les commandes (les plus récentes d'abord) ; « CMD-10 » : numéros qui commencent par 10
+        if (preg_match('/^cmd(?:[-\s]?(\d{0,9}))?$/i', $q, $m)) {
+            self::refPrefix($qb, 'o.id', $m[1] ?? '', Order::REF_OFFSET);
+
+            return $qb;
+        }
         if ($q !== '') {
             $or = $qb->expr()->orX('LOWER(o.customerName) LIKE :q', 'LOWER(o.customerEmail) LIKE :q');
             $qb->setParameter('q', '%'.mb_strtolower($q).'%');
@@ -38,6 +44,29 @@ class OrderRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Numéros (id + décalage, ex. 1042) qui commencent par $digits : une tranche par longueur possible
+     * (10 -> 10, 100 à 109, 1000 à 1099…). Sans chiffres : aucun filtre. Sert aussi aux devis (DEV-…).
+     */
+    public static function refPrefix(QueryBuilder $qb, string $idField, string $digits, int $offset): void
+    {
+        if ($digits === '') {
+            return;
+        }
+        $or = $qb->expr()->orX();
+        $base = (int) $digits;
+        for ($k = 0, $mult = 1; $k <= 9 - \strlen($digits); ++$k, $mult *= 10) {
+            $from = $base * $mult - $offset;
+            $to = ($base + 1) * $mult - 1 - $offset;
+            if ($to < 1) {
+                continue;
+            }
+            $or->add("$idField BETWEEN :refFrom$k AND :refTo$k");
+            $qb->setParameter("refFrom$k", max(1, $from))->setParameter("refTo$k", $to);
+        }
+        $qb->andWhere($or->count() > 0 ? $or : '1 = 0');
     }
 
     /** Commandes rattachées au compte, ou passées avec la même adresse e-mail (export RGPD) */
