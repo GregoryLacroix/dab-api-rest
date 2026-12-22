@@ -7,6 +7,7 @@ use App\Entity\GiftCard;
 use App\Entity\Product;
 use App\Entity\CustomerPhoto;
 use App\Repository\CertificateRepository;
+use App\Service\Push\AdminPush;
 use App\Entity\Order;
 use App\Entity\PebbleSighting;
 use App\Entity\ProgressEntry;
@@ -45,6 +46,7 @@ final class AppMailer
         #[Autowire('%env(FRONTEND_URL)%')] private readonly string $frontendUrl,
         private readonly RequestStack $requests,
         private readonly ?CertificateRepository $certificates = null,
+        private readonly ?AdminPush $push = null,   // notifications du back-office sur les appareils abonnés
     ) {
     }
     /** Alertes de sécurité envoyées au titulaire du compte : [objet, phrase principale], en français et en anglais. */
@@ -192,6 +194,7 @@ final class AppMailer
     /** Demande de retour : accusé de réception au client (dans sa langue) et alerte à l'atelier (en français) */
     public function sendReturnRequested(\App\Entity\ReturnRequest $r, string $shopEmail): bool
     {
+        $this->push?->notify('returns', '↩️ Demande de retour', $r->getOrder()->getReference().' – '.$r->getOrder()->getCustomerName(), '/admin/retours');
         $order = $r->getOrder();
         $lang = $order->getLocale();
         $en = $lang === 'en';
@@ -534,6 +537,7 @@ final class AppMailer
     /** Acompte reçu : confirmation au client (dans sa langue, facture d'acompte jointe) et alerte à la boutique (en français). */
     public function sendDepositReceived(QuoteRequest $q, string $shopEmail, ?array $invoicePdf = null): bool
     {
+        $this->push?->notify('orders', '🎨 Acompte payé', $q->getReference().' – '.$q->getName().' – '.$this->eur(($q->depositCents() ?? 0) / 100), '/admin/devis?q='.$q->getReference().'&open='.$q->getReference());
         $lang = $q->getLang();
         $ref = $q->getReference();
         $deposit = $this->eur(($q->depositCents() ?? 0) / 100, $lang);
@@ -598,6 +602,7 @@ final class AppMailer
     /** Solde reçu : remerciement au client avec la facture de solde, et alerte à la boutique. */
     public function sendBalanceReceived(QuoteRequest $q, string $shopEmail, ?array $invoicePdf = null): bool
     {
+        $this->push?->notify('orders', '🎨 Solde payé', $q->getReference().' – '.$q->getName().' – '.$this->eur(($q->balanceCents() ?? 0) / 100), '/admin/devis?q='.$q->getReference().'&open='.$q->getReference());
         $lang = $q->getLang();
         $en = $lang === 'en';
         $ref = $q->getReference();
@@ -745,6 +750,8 @@ final class AppMailer
     // Prévient la boutique qu'une commande vient d'être payée (à préparer et expédier)
     public function sendNewOrderNotification(Order $order, string $shopEmail): bool
     {
+        $this->push?->notify('orders', '📦 Nouvelle commande', $order->getReference().' – '.$order->getCustomerName().' – '.$this->eur($order->getTotalCents() / 100),
+            '/admin/commandes?q='.$order->getReference().'&open='.$order->getReference());
         [$lines, $textLines] = $this->orderLines($order);
         $total = $this->eur($order->getTotalCents() / 100);
         $address = $order->isRelay() ? $order->relayLines() : $this->addressLines($order->getShippingAddress());
@@ -953,6 +960,7 @@ final class AppMailer
     // Message reçu par la boutique (Répondre = répondre directement au visiteur grâce à Reply-To)
     public function sendContactNotification(ContactMessage $m, string $shopEmail): bool
     {
+        $this->push?->notify('messages', '✉️ Nouveau message', $m->getName().' – '.$m->getSubjectLabel(), '/admin/messages');
         $html = $this->layout('Nouveau message : '.$this->e($m->getSubjectLabel()),
             '<p><strong>'.$this->e($m->getName()).'</strong> &lt;'.$this->e($m->getEmail()).'&gt;</p>'
             .'<p style="white-space:pre-line">'.$this->e($m->getMessage()).'</p>'
@@ -968,6 +976,7 @@ final class AppMailer
     /** Prévient la boutique d'une nouvelle demande (la réponse va directement au client). */
     public function sendQuoteNotification(QuoteRequest $q, string $shopEmail): bool
     {
+        $this->push?->notify('quotes', '🖌️ Demande de devis', $q->getReference().' – '.$q->getName(), '/admin/devis?q='.$q->getReference().'&open='.$q->getReference());
         $html = $this->layout('Nouvelle demande de devis '.$q->getReference(),
             '<p><strong>'.$this->e($q->getName()).'</strong> &lt;'.$this->e($q->getEmail()).'&gt;'.($q->getPhone() ? ' — '.$this->e($q->getPhone()) : '').'</p>'
             .$this->quoteSummary($q, true));
@@ -1079,6 +1088,7 @@ final class AppMailer
     /** Galet voyageur trouvé : prévient l'atelier (photo éventuelle à valider) */
     public function sendPebbleSighting(PebbleSighting $s, string $shopEmail): bool
     {
+        $this->push?->notify('community', '🧭 Galet voyageur trouvé', $s->getPebble()->getName().' à '.$s->getCity(), '/admin/galets-voyageurs');
         $p = $s->getPebble();
         $url = rtrim($this->frontendUrl, '/').'/admin/galets-voyageurs';
         $photo = $s->getPhoto() !== null;
@@ -1121,6 +1131,7 @@ final class AppMailer
     /** Rétractation en ligne : alerte à la boutique */
     public function sendWithdrawalNotification(WithdrawalDeclaration $w, string $shopEmail): bool
     {
+        $this->push?->notify('returns', '⚠️ Rétractation', $w->getOrderRef().' – '.$w->getFullName(), '/admin/retractations');
         $url = rtrim($this->frontendUrl, '/').'/admin/retractations';
         $rows = $this->withdrawalRows($w, false);
         $warn = $w->getOrder() === null ? '<p><strong>⚠️ Commande non retrouvée</strong> avec ce numéro et cet e-mail : vérifiez avec le client.</p>' : '';
@@ -1224,6 +1235,7 @@ final class AppMailer
     /** « Vos galets chez vous » : nouvelle photo de client à valider */
     public function sendCustomerPhotoNotification(CustomerPhoto $p, string $shopEmail): bool
     {
+        $this->push?->notify('community', '📸 Photo de client à valider', $p->getDisplayName(), '/admin/photos-clients');
         $url = rtrim($this->frontendUrl, '/').'/admin/photos-clients';
         $html = $this->layout('Nouvelle photo de client à valider',
             '<p><strong>'.$this->e($p->getDisplayName()).'</strong> a partagé une photo'.($p->getProduct() ? ' de <strong>'.$this->e($p->getProduct()->getName()).'</strong>' : '').' :</p>'
@@ -1292,6 +1304,7 @@ $url
 
     public function sendReviewNotification(Review $r, string $shopEmail): bool
     {
+        $this->push?->notify('reviews', '⭐ Avis à modérer', $r->getAuthorName().' – '.$r->getProduct()->getName().' – '.$r->getRating().'/5', '/admin/avis');
         $stars = str_repeat('★', $r->getRating()).str_repeat('☆', 5 - $r->getRating());
         $url = rtrim($this->frontendUrl, '/').'/admin/avis';
         $html = $this->layout('Nouvel avis à modérer',
