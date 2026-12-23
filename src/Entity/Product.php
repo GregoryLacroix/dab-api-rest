@@ -76,6 +76,10 @@ class Product
     #[ORM\Column(type: Types::JSON)]
     private array $images = [];
 
+    /** Couleurs dominantes de la photo principale (filtre « par couleur » de la boutique), calculées par ProductColors */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $colors = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -146,6 +150,9 @@ class Product
     }
     public function getImages(): array { return $this->images; }
     public function setImages(array $images): static { $this->images = array_values($images); return $this; }
+    /** @return list<string> */
+    public function getColors(): array { return $this->colors ?? []; }
+    public function setColors(?array $colors): static { $this->colors = $colors === null ? null : array_values($colors); return $this; }
 
     /** Forme exposée au React : identique à un produit du store */
     public function toArray(): array
@@ -168,6 +175,7 @@ class Product
             'customSurcharge' => Money::fromCents($this->customSurchargeCents),
             'mystery' => $this->mystery,
             'images' => $this->images,
+            'colors' => $this->colors ?? [],
         ] + ($this->translations() === [] ? [] : ['translations' => $this->translations()]);
     }
 }

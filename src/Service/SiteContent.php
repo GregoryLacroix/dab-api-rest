@@ -30,7 +30,8 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false,
+            'animations' => true, 'seasonal' => false, 'realSize' => true, 'colorFilter' => true, 'showcase' => true],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -495,6 +496,11 @@ final class SiteContent
                 'collection' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'polls' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'vacation' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'animations' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'seasonal' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'realSize' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'colorFilter' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'showcase' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'vacation' => new Assert\Collection(fields: [
                 'from' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],

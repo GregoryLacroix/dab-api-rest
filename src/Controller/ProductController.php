@@ -9,6 +9,7 @@ use App\Entity\Product;
 use App\Repository\ProductRepository;
 use App\Repository\StockAlertRepository;
 use App\Service\ApiValidator;
+use App\Service\ProductColors;
 use App\Service\SiteContent;
 use App\Service\StockAlertService;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -33,6 +34,7 @@ final class ProductController extends ApiController
         private readonly StockAlertRepository $alertRepo,
         #[Autowire(service: 'limiter.stock_alert')] private readonly RateLimiterFactory $alertLimiter,
         private readonly SiteContent $content,
+        private readonly ?ProductColors $colors = null,
     ) {
     }
 
@@ -53,6 +55,7 @@ final class ProductController extends ApiController
             'sort' => in_array($sort, ['new', 'price_asc', 'price_desc'], true) ? $sort : null,
             'available' => filter_var($request->query->get('available'), FILTER_VALIDATE_BOOLEAN),
             'noMystery' => $this->hidesMystery(), // galets mystère masqués quand l'option est désactivée
+            'color' => \in_array($request->query->get('color'), ProductColors::COLORS, true) ? $request->query->get('color') : null, // filtre par couleur
         ]);
 
         return $this->paginate($qb, $request, fn (Product $p) => $p->toArray(), 12);
@@ -71,6 +74,23 @@ final class ProductController extends ApiController
     }
 
     // « Vous aimerez aussi » : jusqu'à 4 autres produits publiés et en stock (même catégorie d'abord) -> { data: [...] }
+    // Pastilles du filtre « par couleur » : couleurs présentes dans les galets publiés, avec leur nombre
+    #[Route('/colors', name: 'api_products_colors', methods: ['GET'])]
+    public function colors(): JsonResponse
+    {
+        $counts = array_fill_keys(ProductColors::COLORS, 0);
+        foreach ($this->products->search(null, null, true, ['noMystery' => $this->hidesMystery()])->getQuery()->getResult() as $p) {
+            foreach ($p->getColors() as $c) {
+                if (isset($counts[$c])) {
+                    ++$counts[$c];
+                }
+            }
+        }
+
+        return new JsonResponse(['data' => array_values(array_map(static fn (string $k, int $n) => ['key' => $k, 'count' => $n],
+            array_keys(array_filter($counts)), array_filter($counts)))]);
+    }
+
     #[Route('/{id}/related', name: 'api_products_related', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function related(int $id, Request $request): JsonResponse
     {
@@ -186,6 +206,7 @@ final class ProductController extends ApiController
             ->setCustomization($input->customName, $input->customColors, Money::toCents($input->customSurcharge))
             ->setMystery($input->mystery)
             ->setImages($input->cleanImages());
+        $this->colors?->refresh($product); // couleurs dominantes de la photo principale (filtre de la boutique)
         if ($input->stock !== null) {
             $product->setStock($input->stock);
         }

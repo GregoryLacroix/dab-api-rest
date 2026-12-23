@@ -30,6 +30,10 @@ class ProductRepository extends ServiceEntityRepository
         if (!empty($options['noMystery'])) {
             $qb->andWhere('p.mystery = false');
         }
+        if (!empty($options['color'])) {
+            // colonne JSON (liste d'étiquettes) : recherche de "bleu" entre guillemets, l'étiquette entière
+            $qb->andWhere('p.colors LIKE :color')->setParameter('color', '%"'.$options['color'].'"%');
+        }
         if (!empty($options['available'])) {
             $qb->andWhere('p.stock > 0');
         }
