@@ -36,6 +36,15 @@ final class OrderService
      */
     public function create(OrderInput $input, ?User $user, string $locale = 'fr'): PlacedOrder
     {
+        // Mode vacances « panier en pause » : pas de nouvelle commande de galets avant la réouverture
+        $vacation = $this->content->vacation();
+        if ($vacation['pause']) {
+            $date = (new \DateTimeImmutable($vacation['reopens']))->format('d/m/Y');
+            throw new ValidationFailedException(['vacation' => $locale === 'en'
+                ? "The workshop is closed for the holidays: orders reopen on $date."
+                : "L’atelier est fermé pour les vacances : les commandes rouvrent le $date."]);
+        }
+
         // Regroupe les lignes : même produit ET mêmes options de personnalisation = une seule ligne
         $qtyById = [];
         $firstIndex = [];

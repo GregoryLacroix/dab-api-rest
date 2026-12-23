@@ -77,6 +77,10 @@ class Order
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $phone = null;
 
+    // Tableau de production (back-office) : todo | drying | varnish | ready ; null = étape par défaut (voir defaultProductionStage)
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $productionStage = null;
+
     // Note privée du back-office sur cette commande (jamais montrée au client : absente de toArray())
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $adminNote = null;
@@ -277,6 +281,30 @@ class Order
     public function getDiscountCents(): int { return $this->bundleCents + $this->promoCents + $this->giftCents; }
     public function getPhone(): ?string { return $this->phone; }
     public function setPhone(?string $p): static { $this->phone = $p; return $this; }
+    public const PRODUCTION_STAGES = ['todo', 'drying', 'varnish', 'ready'];
+
+    /** Étape au tableau de production : celle choisie, sinon « à peindre » s'il y a une personnalisation, « prêt » sinon */
+    public function getProductionStage(): string
+    {
+        if ($this->productionStage !== null) {
+            return $this->productionStage;
+        }
+        foreach ($this->items as $i) {
+            if (array_filter((array) ($i['custom'] ?? []), static fn ($v) => $v !== null && $v !== '') !== []) {
+                return 'todo';
+            }
+        }
+
+        return 'ready';
+    }
+
+    public function setProductionStage(?string $stage): static
+    {
+        $this->productionStage = \in_array($stage, self::PRODUCTION_STAGES, true) ? $stage : null;
+
+        return $this;
+    }
+
     public function getAdminNote(): ?string { return $this->adminNote; }
     public function setAdminNote(?string $note): static { $note = trim((string) $note); $this->adminNote = $note === '' ? null : mb_substr($note, 0, 2000); return $this; }
     public function getWorkshop(): ?Workshop { return $this->workshop; }

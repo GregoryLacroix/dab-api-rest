@@ -30,7 +30,7 @@ final class SiteContent
         'storyView' => ['mode' => 'animation', 'images' => ['', '', '']],
         // Fonctionnalités activables : demandes de devis (page « Demander un devis », boutons et formulaire)
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
-        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false],
+        'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -136,6 +136,9 @@ final class SiteContent
         // Page « À propos » : masquée tant qu'elle n'est pas activée dans le back-office (texte de départ à personnaliser avec votre histoire)
         // Message temporaire en haut de l'accueil (Noël, Saint-Valentin…), affiché seulement s'il est activé,
         // et entre les dates de début et de fin si elles sont renseignées (AAAA-MM-JJ, heure de Paris)
+        // Mode vacances (option « vacation ») : dates de fermeture AAAA-MM-JJ (heure de Paris, incluses), bandeau annoncé
+        // « announceDays » jours avant ; mode « delay » = commandes possibles, expédiées au retour ; « pause » = panier en pause
+        'vacation' => ['from' => '', 'to' => '', 'mode' => 'delay', 'announceDays' => 7, 'message' => '', 'messageEn' => ''],
         'announcement' => [
             'enabled' => false,
             'theme' => 'christmas',
@@ -206,6 +209,32 @@ final class SiteContent
         $content['features'] = array_replace(self::DEFAULTS['features'], \is_array($saved['features'] ?? null) ? $saved['features'] : []);
 
         return $content;
+    }
+
+    /**
+     * Mode vacances aujourd'hui (heure de Paris) :
+     * state = off | upcoming (bandeau d'annonce) | closed (atelier fermé) ; pause = commandes de galets refusées en ce moment.
+     *
+     * @return array{state: string, from: string, to: string, reopens: string, mode: string, pause: bool}
+     */
+    public function vacation(?\DateTimeImmutable $now = null): array
+    {
+        $c = $this->get();
+        $v = array_replace(self::DEFAULTS['vacation'], \is_array($c['vacation'] ?? null) ? $c['vacation'] : []);
+        $off = ['state' => 'off', 'from' => $v['from'], 'to' => $v['to'], 'reopens' => '', 'mode' => $v['mode'], 'pause' => false];
+        if (empty($c['features']['vacation']) || $v['from'] === '' || $v['to'] === '' || $v['to'] < $v['from']) {
+            return $off;
+        }
+        $paris = new \DateTimeZone('Europe/Paris');
+        $today = ($now ?? new \DateTimeImmutable('now'))->setTimezone($paris)->format('Y-m-d');
+        $reopens = (new \DateTimeImmutable($v['to'], $paris))->modify('+1 day')->format('Y-m-d');
+        $announce = (new \DateTimeImmutable($v['from'], $paris))->modify('-'.(int) $v['announceDays'].' days')->format('Y-m-d');
+        if ($today > $v['to'] || $today < $announce) {
+            return $off;
+        }
+        $closed = $today >= $v['from'];
+
+        return ['state' => $closed ? 'closed' : 'upcoming', 'reopens' => $reopens, 'pause' => $closed && $v['mode'] === 'pause'] + $off;
     }
 
     public function isEnabled(string $feature): bool
@@ -465,6 +494,14 @@ final class SiteContent
                 'giftMessages' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'collection' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'polls' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'vacation' => new Assert\Type('bool', message: 'Booléen attendu.'),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'vacation' => new Assert\Collection(fields: [
+                'from' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
+                'to' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
+                'mode' => new Assert\Choice(choices: ['delay', 'pause'], message: 'Choix invalide.'),
+                'announceDays' => [new Assert\Type('int', message: 'Nombre attendu.'), new Assert\Range(min: 0, max: 30, notInRangeMessage: 'Entre 0 et 30 jours.')],
+                'message' => $opt(300), 'messageEn' => $opt(300),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'giftWrap' => new Assert\Collection(fields: [
                 'enabled' => new Assert\Type('bool', message: 'Booléen attendu.'),

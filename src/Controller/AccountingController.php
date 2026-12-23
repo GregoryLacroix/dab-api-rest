@@ -2,124 +2,86 @@
 
 namespace App\Controller;
 
-use App\Entity\Order;
-use App\Repository\OrderRepository;
-use App\Repository\QuoteRequestRepository;
-use App\Service\InvoiceService;
+use App\Service\AccountingService;
 use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-// Export comptable : un fichier CSV (ouvrable dans Excel / LibreOffice) des ventes et des avoirs d'un mois.
+// Comptabilité : récapitulatif des recettes par mois et trimestre (déclaration URSSAF), et livre des recettes en CSV
+// (ouvrable dans Excel / LibreOffice) pour un mois, un trimestre ou une année.
+#[IsGranted('ROLE_ADMIN')]
 final class AccountingController extends ApiController
 {
-    private const HEADERS = ['Date', 'Type', 'N° pièce', 'Commande / devis', 'Client', 'Pays', 'Articles', 'Remise lot', 'Code promo', 'Carte cadeau',
-        'Emballage cadeau', 'Livraison', 'Total TTC', 'Paiement'];
-
-    // ?month=2026-11 (le mois précédent par défaut). Dates et mois en heure de Paris.
-    #[Route('/api/admin/accounting.csv', name: 'api_admin_accounting', methods: ['GET'])]
-    #[IsGranted('ROLE_ADMIN')]
-    public function export(Request $request, OrderRepository $orders, QuoteRequestRepository $quotes, InvoiceService $invoices): Response
+    public function __construct(private readonly AccountingService $accounting)
     {
-        $paris = new \DateTimeZone('Europe/Paris');
-        $month = (string) $request->query->get('month', (new \DateTimeImmutable('first day of last month', $paris))->format('Y-m'));
-        if (!preg_match('/^(20\d\d)-(0[1-9]|1[0-2])$/', $month)) {
-            throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('Mois invalide (format AAAA-MM).');
-        }
-        $startParis = new \DateTimeImmutable($month.'-01 00:00:00', $paris);
-        $utc = new \DateTimeZone('UTC');
-        $from = $startParis->setTimezone($utc);
-        $to = $startParis->modify('+1 month')->setTimezone($utc);
+    }
 
-        $rows = [];
-        foreach ($orders->findForAccounting($from, $to) as $o) {
-            if ($o->getPaidAt() !== null && $o->getPaidAt() >= $from && $o->getPaidAt() < $to) {
-                $rows[] = [$o->getPaidAt(), $this->line($o, 1, 'Facture', $o->getInvoiceNumber(), $o->getPaidAt(), $paris)];
-            }
-            foreach ($o->getRefunds() as $r) {
-                $at = new \DateTimeImmutable($r['at']);
-                if (($r['status'] ?? 'done') === 'done' && $at >= $from && $at < $to) {
-                    $rows[] = [$at, $this->partialLine($o, $r, $at, $paris)];
-                }
-            }
-            if ($o->getRefundedAt() !== null && $o->getRefundedAt() >= $from && $o->getRefundedAt() < $to) {
-                $rows[] = [$o->getRefundedAt(), $o->getPartialRefundedCents() > 0
-                    ? $this->balanceLine($o, $paris) // solde après remboursements partiels : seul le total a un sens
-                    : $this->line($o, -1, 'Avoir', $o->getCreditNoteNumber(), $o->getRefundedAt(), $paris)];
-            }
+    // ?year=2026 (année en cours par défaut)
+    #[Route('/api/admin/accounting', name: 'api_admin_accounting_summary', methods: ['GET'])]
+    public function summary(Request $request): JsonResponse
+    {
+        $years = $this->accounting->years();
+        $year = (int) $request->query->get('year', (string) $years[0]);
+        if ($year < 2000 || $year > 2100) {
+            throw new BadRequestHttpException('Année invalide.');
         }
-        // Fresques sur devis : facture d'acompte et facture de solde (montant encaissé dans « Articles » et « Total TTC »)
-        foreach ($quotes->paidBetween($from, $to) as $q) {
-            foreach ([InvoiceService::QUOTE_DEPOSIT => $q->getDepositPaidAt(), InvoiceService::QUOTE_BALANCE => $q->getBalancePaidAt()] as $kind => $at) {
-                if ($at === null || $at < $from || $at >= $to) {
-                    continue;
-                }
-                $deposit = $kind === InvoiceService::QUOTE_DEPOSIT;
-                $cents = $deposit ? $q->paidDepositCents() : (int) $q->balanceCents();
-                $rows[] = [$at, [
-                    $at->setTimezone($paris)->format('d/m/Y'), $deposit ? 'Facture d’acompte (fresque)' : 'Facture de solde (fresque)',
-                    $invoices->ensureQuoteNumber($q, $deposit ? InvoiceService::QUOTE_DEPOSIT : InvoiceService::QUOTE_BALANCE), $q->getReference(), $q->getName(),
-                    (string) ($q->getBillingAddress()['country'] ?? ''), $this->eur($cents), '', '', '', '', '', $this->eur($cents), 'Carte (Stripe)',
-                ]];
+
+        return new JsonResponse($this->accounting->year($year) + ['years' => $years]);
+    }
+
+    // ?month=2026-11 | ?quarter=2026-T4 | ?year=2026 (le mois précédent par défaut). Dates et périodes en heure de Paris.
+    #[Route('/api/admin/accounting.csv', name: 'api_admin_accounting', methods: ['GET'])]
+    public function export(Request $request): Response
+    {
+        $paris = $this->accounting->paris();
+        $q = $request->query;
+        if ($q->has('year')) {
+            $label = (string) $q->get('year');
+            if (!preg_match('/^20\d\d$/', $label)) {
+                throw new BadRequestHttpException('Année invalide (format AAAA).');
             }
+            $start = new \DateTimeImmutable($label.'-01-01 00:00:00', $paris);
+            $end = $start->modify('+1 year');
+        } elseif ($q->has('quarter')) {
+            $label = strtoupper((string) $q->get('quarter'));
+            if (!preg_match('/^(20\d\d)-T([1-4])$/', $label, $m)) {
+                throw new BadRequestHttpException('Trimestre invalide (format AAAA-T1 à AAAA-T4).');
+            }
+            $start = new \DateTimeImmutable(\sprintf('%s-%02d-01 00:00:00', $m[1], ((int) $m[2] - 1) * 3 + 1), $paris);
+            $end = $start->modify('+3 months');
+        } else {
+            $label = (string) $q->get('month', (new \DateTimeImmutable('first day of last month', $paris))->format('Y-m'));
+            if (!preg_match('/^(20\d\d)-(0[1-9]|1[0-2])$/', $label)) {
+                throw new BadRequestHttpException('Mois invalide (format AAAA-MM).');
+            }
+            $start = new \DateTimeImmutable($label.'-01 00:00:00', $paris);
+            $end = $start->modify('+1 month');
         }
-        usort($rows, static fn (array $a, array $b) => $a[0] <=> $b[0]);
+        $utc = new \DateTimeZone('UTC');
+        $entries = $this->accounting->entries($start->setTimezone($utc), $end->setTimezone($utc));
 
         $out = "\xEF\xBB\xBF"; // BOM UTF-8 : Excel affiche correctement les accents
-        $out .= $this->csv(self::HEADERS);
-        foreach ($rows as [, $line]) {
-            $out .= $this->csv($line);
+        $out .= $this->csv(AccountingService::HEADERS);
+        $sums = [AccountingService::SALES => 0, AccountingService::SERVICES => 0];
+        foreach ($entries as $e) {
+            $out .= $this->csv($e['cells']);
+            $sums[$e['category']] += $e['cents'];
+        }
+        // Totaux par catégorie, à reporter dans la déclaration
+        $out .= "\r\n";
+        foreach ($sums as $cat => $cents) {
+            $out .= $this->csv(['', 'Total '.mb_strtolower(AccountingService::CATEGORY_LABELS[$cat]), '', '', '', '', '', '', '', '', '', '', $this->accounting->eur($cents), '', '']);
         }
 
         return new Response($out, 200, [
             'Content-Type' => 'text/csv; charset=utf-8',
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, "comptabilite-$month.csv"),
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, "livre-des-recettes-$label.csv"),
             'Cache-Control' => 'no-store',
         ]);
-    }
-
-    /** @return string[] */
-    private function line(Order $o, int $sign, string $type, ?string $number, \DateTimeImmutable $date, \DateTimeZone $tz): array
-    {
-        $articles = 0;
-        foreach ($o->getItems() as $i) {
-            $articles += (int) round(((float) ($i['price'] ?? 0)) * 100) * (int) ($i['qty'] ?? 0);
-        }
-
-        return [
-            $date->setTimezone($tz)->format('d/m/Y'), $type, $number ?? '', $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
-            $this->eur($sign * $articles), $this->eur(-$sign * $o->getBundleCents()), $this->eur(-$sign * $o->getPromoCents()), $this->eur(-$sign * $o->getGiftCents()),
-            $this->eur($sign * $o->getGiftWrapCents()), $this->eur($sign * $o->getShippingCents()), $this->eur($sign * $o->getTotalCents()),
-            $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
-        ];
-    }
-
-    /** Avoir d'un remboursement partiel : articles remboursés dans « Articles », autre montant (port, geste…) dans « Livraison » */
-    private function partialLine(Order $o, array $r, \DateTimeImmutable $at, \DateTimeZone $tz): array
-    {
-        $articles = array_sum(array_map(static fn (array $i) => (int) $i['unitCents'] * (int) $i['qty'], $r['items'] ?? []));
-
-        return [
-            $at->setTimezone($tz)->format('d/m/Y'), 'Avoir partiel', (string) ($r['creditNoteNumber'] ?? ''), $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
-            $this->eur(-$articles), '', '', '', '', $this->eur(-(int) ($r['otherCents'] ?? 0)), $this->eur(-(int) $r['amountCents']),
-            $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
-        ];
-    }
-
-    private function balanceLine(Order $o, \DateTimeZone $tz): array
-    {
-        return [
-            $o->getRefundedAt()->setTimezone($tz)->format('d/m/Y'), 'Avoir (solde)', $o->getCreditNoteNumber() ?? '', $o->getReference(), $o->getCustomerName(), $o->getShippingCountry() ?? '',
-            '', '', '', '', '', '', $this->eur(-$o->getFinalRefundCents()),
-            $o->getStripeSessionId() !== null ? 'Carte (Stripe)' : 'Hors ligne',
-        ];
-    }
-
-    private function eur(int $cents): string
-    {
-        return number_format($cents / 100, 2, ',', '');
     }
 
     /** @param string[] $cells */

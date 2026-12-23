@@ -103,6 +103,13 @@ class OrderRepository extends ServiceEntityRepository
             ->setParameter('paid', OrderStatus::Paid->value)->getQuery()->getSingleScalarResult();
     }
 
+    /** Tableau de production : commandes payées, pas encore expédiées, hors ateliers et remboursements totaux, les plus anciennes d'abord */
+    public function toProduce(): array
+    {
+        return $this->createQueryBuilder('o')->where('o.status = :paid')->andWhere('o.workshop IS NULL')->andWhere('o.refundedAt IS NULL')
+            ->setParameter('paid', OrderStatus::Paid->value)->orderBy('o.paidAt', 'ASC')->addOrderBy('o.id', 'ASC')->setMaxResults(300)->getQuery()->getResult();
+    }
+
     public function countToHandle(): int
     {
         return (int) $this->createQueryBuilder('o')->select('COUNT(o.id)')
