@@ -61,7 +61,7 @@ final class ReviewController extends ApiController
                 'productId' => $r->getProduct()->getId(), 'productName' => $r->getProduct()->getName(),
                 'productNameEn' => $r->getProduct()->translations()['en']['name'] ?? null,
             ],
-            $this->reviews->featured(6),
+            $this->reviews->featured(12), // carrousel de l'accueil (4 étoiles et plus, les plus récents)
         );
 
         return new JsonResponse(['data' => $data, 'summary' => $this->reviews->globalSummary()], 200, ['Cache-Control' => 'public, max-age=300']);
