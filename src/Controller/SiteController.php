@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\Product;
+use App\Repository\RealisationRepository;
 use App\Service\SiteContent;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -12,14 +13,15 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 // Contenu éditable du site (page "Contenu du site") et slider d'accueil (page "Slider d'accueil")
 final class SiteController extends ApiController
 {
-    public function __construct(private readonly SiteContent $site)
+    public function __construct(private readonly SiteContent $site, private readonly ?RealisationRepository $realisations = null)
     {
     }
 
     #[Route('/api/content', name: 'api_content_show', methods: ['GET'])]
     public function content(): JsonResponse
     {
-        return new JsonResponse($this->site->get());
+        // + « counts » : le site masque le lien « Réalisations » tant que la galerie est vide
+        return new JsonResponse($this->site->get() + ['counts' => ['realisations' => $this->realisations?->count([]) ?? 0]]);
     }
 
     // Envoyez tout `content` (comme le bouton Enregistrer du React) ou seulement les clés à modifier
