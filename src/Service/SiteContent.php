@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class SiteContent
 {
     /** Blocs de la page d'accueil que l'admin peut ordonner et masquer */
-    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'poll', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
+    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'poll', 'hiddenPebble', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
 
     public const DEFAULTS = [
         'hero' => [
@@ -92,6 +92,7 @@ final class SiteContent
             ['id' => 'pebbleOfMonth', 'visible' => true],
             ['id' => 'latest', 'visible' => true],
             ['id' => 'poll', 'visible' => true],
+            ['id' => 'hiddenPebble', 'visible' => true],
             ['id' => 'giftFinder', 'visible' => true],
             ['id' => 'paintStory', 'visible' => true],
             ['id' => 'photos', 'visible' => true],
