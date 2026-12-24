@@ -25,6 +25,11 @@ class HiddenPebbleFindRepository extends ServiceEntityRepository
         return $this->findOneBy(['user' => $user, 'weekKey' => $week]);
     }
 
+    public function findOneByWeekRank(string $week, int $rank): ?HiddenPebbleFind
+    {
+        return $this->findOneBy(['weekKey' => $week, 'rank' => $rank]);
+    }
+
     public function countForUser(User $user): int
     {
         return $this->count(['user' => $user]);

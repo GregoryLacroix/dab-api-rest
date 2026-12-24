@@ -246,6 +246,25 @@ class HiddenPebbleService
         return ['code' => $code, 'amount' => $s['amount'], 'minOrder' => $s['minOrder'], 'endsAt' => $endsAt->format(\DATE_ATOM)];
     }
 
+    /**
+     * Back-office : renvoie tout de suite (sans file d'attente) l'e-mail du bon d'un gagnant.
+     *
+     * @return array{sent: bool, email: string, error: ?string}
+     * @throws \DomainException 'unknown' si la trouvaille ou son code n'existe plus
+     */
+    public function resend(string $week, int $rank): array
+    {
+        $find = $this->finds->findOneByWeekRank($week, $rank);
+        $promo = $find !== null ? $this->promos->findByCode($find->getPromoCode()) : null;
+        if ($find === null || $promo === null) {
+            throw new \DomainException('unknown');
+        }
+        $endsAt = $promo->getEndsAt() ?? new \DateTimeImmutable('+30 days');
+        $sent = $this->mailer->sendHiddenPebbleReward($find->getUser(), $promo->getCode(), $promo->getValue() / 100, $promo->getMinOrderCents() / 100, $endsAt, 'fr', true);
+
+        return ['sent' => $sent, 'email' => $find->getUser()->getEmail(), 'error' => $sent ? null : $this->mailer->lastError()];
+    }
+
     /** Back-office : cachette de la semaine et dernières trouvailles (avec l'usage des bons) */
     public function admin(?\DateTimeImmutable $now = null): array
     {

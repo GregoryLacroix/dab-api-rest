@@ -66,6 +66,19 @@ final class HiddenPebbleController extends ApiController
         return new JsonResponse($result, 201);
     }
 
+    // { week, rank } → { sent, email } : e-mail du bon renvoyé tout de suite (sent = false si le serveur d'envoi l'a refusé)
+    #[Route('/api/admin/hidden-pebble/resend', name: 'api_admin_hidden_pebble_resend', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function resend(Request $request): JsonResponse
+    {
+        $data = $this->body($request);
+        try {
+            return new JsonResponse($this->game->resend((string) ($data['week'] ?? ''), (int) ($data['rank'] ?? 0)));
+        } catch (\DomainException) {
+            throw new NotFoundHttpException('Ce gagnant ou son code n’existe plus.');
+        }
+    }
+
     #[Route('/api/admin/hidden-pebble', name: 'api_admin_hidden_pebble', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function admin(): JsonResponse

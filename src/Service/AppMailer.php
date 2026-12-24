@@ -1086,7 +1086,7 @@ final class AppMailer
     }
 
     /** Galet caché trouvé : le bon d'achat du gagnant (montant fixe, minimum d'articles, date de fin) */
-    public function sendHiddenPebbleReward(User $user, string $code, float $amount, float $minOrder, \DateTimeImmutable $endsAt, string $lang = 'fr'): bool
+    public function sendHiddenPebbleReward(User $user, string $code, float $amount, float $minOrder, \DateTimeImmutable $endsAt, string $lang = 'fr', bool $direct = false): bool
     {
         $en = $lang === 'en';
         $a = $this->eur($amount, $lang);
@@ -1107,7 +1107,7 @@ final class AppMailer
             .$this->button($url, $en ? 'Visit the shop' : 'Découvrir la boutique'));
         $text = strip_tags(html_entity_decode($intro))."\n\n$code\n".strip_tags($terms)."\n\n$url\n";
 
-        return $this->send($user->getEmail(), $user->getName(), '🔎 '.$title.' '.($en ? "Your $a voucher" : "Votre bon de $a"), $text, $html);
+        return $this->send($user->getEmail(), $user->getName(), '🔎 '.$title.' '.($en ? "Your $a voucher" : "Votre bon de $a"), $text, $html, direct: $direct);
     }
 
     /** Galet voyageur trouvé : prévient l'atelier (photo éventuelle à valider) */
@@ -1422,6 +1422,14 @@ $url
      * @param array{0: string, 1: string}|null $pdf [contenu, nom du fichier] : PDF joint au message
      * @param bool $direct true = envoi immédiat par SMTP (le résultat est connu) ; false = mise en file d'attente (envoi par le worker)
      */
+    /** Dernière erreur d'envoi (affichée dans le back-office après un envoi direct, ex. « Renvoyer l'e-mail ») */
+    private ?string $lastError = null;
+
+    public function lastError(): ?string
+    {
+        return $this->lastError;
+    }
+
     private function send(string $to, string $toName, string $subject, string $text, string $html, ?Address $replyTo = null, ?array $pdf = null, array $headers = [], bool $direct = false): bool
     {
         try {
@@ -1448,6 +1456,7 @@ $url
         } catch (TransportExceptionInterface|\Symfony\Component\Messenger\Exception\ExceptionInterface $e) {
             // SMTP refusé (envoi direct) ou file d'attente inaccessible : l'action en cours (commande, inscription…) continue
             $this->logger->error('Envoi d’e-mail impossible : '.$e->getMessage(), ['to' => $to, 'subject' => $subject]);
+            $this->lastError = $e->getMessage();
 
             return false;
         }
