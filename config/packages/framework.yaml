@@ -72,6 +72,11 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '10 minutes'
+        # Galet caché : « est-il sur cette page ? » (une requête par page vue quand le jeu est actif)
+        hidden_pebble:
+            policy: sliding_window
+            limit: 300
+            interval: '1 hour'
         # Calcul des frais de port au panier
         shipping_quote:
             policy: sliding_window

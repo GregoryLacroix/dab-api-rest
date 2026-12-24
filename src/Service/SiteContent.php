@@ -32,7 +32,7 @@ final class SiteContent
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
         'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false,
             'animations' => true, 'seasonal' => false, 'realSize' => true, 'colorFilter' => true, 'showcase' => true, 'reviewsAutoplay' => true,
-            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true],
+            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -142,6 +142,9 @@ final class SiteContent
         // « announceDays » jours avant ; mode « delay » = commandes possibles, expédiées au retour ; « pause » = panier en pause
         // Touche de saison : « auto » = selon la date, sinon saison imposée (winter, spring, autumn)
         'seasonMode' => 'auto',
+        // Galet caché (option « hiddenPebble ») : gagnants par semaine, bon en euros, minimum d'articles en euros, validité en jours,
+        // page imposée (« auto » = tirée au sort chaque semaine)
+        'hiddenPebble' => ['winners' => 5, 'amount' => 5, 'minOrder' => 25, 'validDays' => 30, 'page' => 'auto'],
         'vacation' => ['from' => '', 'to' => '', 'mode' => 'delay', 'announceDays' => 7, 'message' => '', 'messageEn' => ''],
         'announcement' => [
             'enabled' => false,
@@ -510,6 +513,14 @@ final class SiteContent
                 'heroInteractive' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'quickView' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'ricochet' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'hiddenPebble' => new Assert\Type('bool', message: 'Booléen attendu.'),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'hiddenPebble' => new Assert\Collection(fields: [
+                'winners' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 gagnants.')],
+                'amount' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 €.')],
+                'minOrder' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 0, max: 500, notInRangeMessage: 'Entre 0 et 500 €.')],
+                'validDays' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 7, max: 365, notInRangeMessage: 'Entre 7 et 365 jours.')],
+                'page' => new Assert\Choice(choices: ['auto', ...\App\Service\HiddenPebbleService::PAGES], message: 'Page inconnue.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'seasonMode' => new Assert\Choice(choices: ['auto', 'winter', 'spring', 'autumn'], message: 'Saison invalide.'),
             'vacation' => new Assert\Collection(fields: [

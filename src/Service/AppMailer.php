@@ -1085,6 +1085,31 @@ final class AppMailer
         return $this->send($user->getEmail(), $user->getName(), $emoji.' Bravo, vous êtes '.$title.' : un bon d’achat de '.$amount.' pour vous', $text, $html);
     }
 
+    /** Galet caché trouvé : le bon d'achat du gagnant (montant fixe, minimum d'articles, date de fin) */
+    public function sendHiddenPebbleReward(User $user, string $code, float $amount, float $minOrder, \DateTimeImmutable $endsAt, string $lang = 'fr'): bool
+    {
+        $en = $lang === 'en';
+        $a = $this->eur($amount, $lang);
+        $min = $minOrder > 0 ? $this->eur($minOrder, $lang) : null;
+        $until = $endsAt->setTimezone(new \DateTimeZone('Europe/Paris'))->format($en ? 'd M Y' : 'd/m/Y');
+        $url = rtrim($this->frontendUrl, '/').($en ? '/en/shop' : '/produits');
+        $title = $en ? 'You found the hidden pebble!' : 'Vous avez trouvé le galet caché !';
+        $intro = $en
+            ? 'Hello '.$this->e($user->getName()).', well spotted! Here is your <strong>'.$a.'</strong> voucher, to enter in the cart (“promo code or gift card” field):'
+            : 'Bonjour '.$this->e($user->getName()).', bien vu ! Voici votre bon de <strong>'.$a.'</strong>, à saisir dans le panier (champ « code promo ou carte cadeau ») :';
+        $terms = $en
+            ? 'Single use'.($min ? ', from '.$min.' of items' : '').', valid until '.$until.'. A new pebble hides every Monday…'
+            : 'Valable une fois'.($min ? ', dès '.$min.' d’articles' : '').', jusqu’au '.$until.'. Un nouveau galet se cache chaque lundi…';
+        $html = $this->layout('🔎 '.$title,
+            '<p>'.$intro.'</p>'
+            .'<p style="font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;padding:14px;border:2px dashed #c9a96e;border-radius:12px">'.$this->e($code).'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">'.$terms.'</p>'
+            .$this->button($url, $en ? 'Visit the shop' : 'Découvrir la boutique'));
+        $text = strip_tags(html_entity_decode($intro))."\n\n$code\n".strip_tags($terms)."\n\n$url\n";
+
+        return $this->send($user->getEmail(), $user->getName(), '🔎 '.$title.' '.($en ? "Your $a voucher" : "Votre bon de $a"), $text, $html);
+    }
+
     /** Galet voyageur trouvé : prévient l'atelier (photo éventuelle à valider) */
     public function sendPebbleSighting(PebbleSighting $s, string $shopEmail): bool
     {
