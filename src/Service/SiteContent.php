@@ -140,6 +140,8 @@ final class SiteContent
         // et entre les dates de début et de fin si elles sont renseignées (AAAA-MM-JJ, heure de Paris)
         // Mode vacances (option « vacation ») : dates de fermeture AAAA-MM-JJ (heure de Paris, incluses), bandeau annoncé
         // « announceDays » jours avant ; mode « delay » = commandes possibles, expédiées au retour ; « pause » = panier en pause
+        // Touche de saison : « auto » = selon la date, sinon saison imposée (winter, spring, autumn)
+        'seasonMode' => 'auto',
         'vacation' => ['from' => '', 'to' => '', 'mode' => 'delay', 'announceDays' => 7, 'message' => '', 'messageEn' => ''],
         'announcement' => [
             'enabled' => false,
@@ -509,6 +511,7 @@ final class SiteContent
                 'quickView' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'ricochet' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'seasonMode' => new Assert\Choice(choices: ['auto', 'winter', 'spring', 'autumn'], message: 'Saison invalide.'),
             'vacation' => new Assert\Collection(fields: [
                 'from' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
                 'to' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],
