@@ -68,18 +68,25 @@ class RicochetChallengeService
         return $now->setTimezone(new \DateTimeZone(self::TZ))->modify('first day of next month')->setTime(0, 0);
     }
 
+    /** Plafond théorique (lâcher parfait et meilleure chance) */
+    public const MAX_SKIPS = 20;
+
     /**
-     * Ricochets d'un lancer : idéal vers 0,8 de force ; au-delà de 0,97 le galet plonge. Même formule que le jeu libre du site,
-     * avec la chance tirée par le serveur.
+     * Ricochets d'un lancer (même formule que le jeu du site, la chance étant tirée ici) :
+     * - précision : courbe raide autour de l'idéal (0,8 de force), jusqu'à 17 ;
+     * - bonus : +2 à moins de 0,015 du trait, +1 à moins de 0,035 ;
+     * - chance : ±1 ; au-delà de 0,97 de force, le galet plonge (0).
      */
     public static function skipsFor(float $power, float $luck): int
     {
         if ($power > 0.97 || $power < 0) {
             return 0;
         }
-        $quality = max(0.0, 1 - abs($power - 0.8) / 0.75);
+        $d = abs($power - 0.8);
+        $quality = max(0.0, 1 - $d / 0.75);
+        $bonus = $d < 0.015 ? 2 : ($d < 0.035 ? 1 : 0);
 
-        return max(0, (int) round($quality ** 1.6 * 11 + ($luck - 0.5) * 2));
+        return min(self::MAX_SKIPS, max(0, (int) round($quality ** 2.2 * 17 + $bonus + ($luck - 0.5) * 2)));
     }
 
     /** « Julie Martin » → « Julie M. » (classement public : jamais le nom complet ni l'e-mail) */

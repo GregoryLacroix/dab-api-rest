@@ -9,14 +9,20 @@ use PHPUnit\Framework\TestCase;
 // Défi ricochets : calcul d'un lancer, mois de jeu (heure de Paris), nom affiché au classement
 final class RicochetChallengeTest extends TestCase
 {
-    public function testSkipsPeakAroundIdealPowerAndSinkWhenTooStrong(): void
+    public function testSkipsRewardPrecisionUpToTwenty(): void
     {
-        self::assertSame(11, RicochetChallengeService::skipsFor(0.8, 0.5));
-        self::assertSame(12, RicochetChallengeService::skipsFor(0.8, 1.0), 'la chance ajoute au plus 1');
+        self::assertSame(20, RicochetChallengeService::skipsFor(0.8, 1.0), 'lâcher parfait et meilleure chance');
+        self::assertSame(19, RicochetChallengeService::skipsFor(0.8, 0.5), 'lâcher parfait, chance moyenne');
+        self::assertSame(18, RicochetChallengeService::skipsFor(0.788, 0.5), 'à 0,012 du trait : bonus de 2');
+        self::assertSame(17, RicochetChallengeService::skipsFor(0.825, 0.5), 'à 0,025 : bonus de 1');
+        self::assertSame(15, RicochetChallengeService::skipsFor(0.75, 0.5), 'à 0,05 : plus de bonus');
+        self::assertSame(9, RicochetChallengeService::skipsFor(0.6, 0.5));
         self::assertSame(0, RicochetChallengeService::skipsFor(0.99, 1.0), 'trop fort : plouf');
         self::assertSame(0, RicochetChallengeService::skipsFor(-0.1, 1.0));
-        self::assertLessThan(RicochetChallengeService::skipsFor(0.8, 0.5), RicochetChallengeService::skipsFor(0.4, 0.5));
         self::assertLessThanOrEqual(1, RicochetChallengeService::skipsFor(0.05, 0.5), 'un lancer mou ne ricoche presque pas');
+        for ($i = 0; $i <= 100; ++$i) {
+            self::assertLessThanOrEqual(RicochetChallengeService::MAX_SKIPS, RicochetChallengeService::skipsFor($i / 100, 1.0));
+        }
     }
 
     public function testMonthFollowsParisTime(): void
