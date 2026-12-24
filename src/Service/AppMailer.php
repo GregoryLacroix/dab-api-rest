@@ -1085,6 +1085,36 @@ final class AppMailer
         return $this->send($user->getEmail(), $user->getName(), $emoji.' Bravo, vous êtes '.$title.' : un bon d’achat de '.$amount.' pour vous', $text, $html);
     }
 
+    /** Défi ricochets : le bon d'achat d'un gagnant du mois ($month = AAAA-MM) */
+    public function sendRicochetReward(User $user, string $code, float $amount, float $minOrder, \DateTimeImmutable $endsAt, int $score, int $rank, string $month, bool $direct = false, string $lang = 'fr'): bool
+    {
+        $en = $lang === 'en';
+        [$y, $m] = array_map('intval', explode('-', $month));
+        $names = $en ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+            : ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+        $label = ($names[$m - 1] ?? $month).' '.$y;
+        $a = $this->eur($amount, $lang);
+        $min = $minOrder > 0 ? $this->eur($minOrder, $lang) : null;
+        $until = $endsAt->setTimezone(new \DateTimeZone('Europe/Paris'))->format($en ? 'd M Y' : 'd/m/Y');
+        $url = rtrim($this->frontendUrl, '/').($en ? '/en/shop' : '/produits');
+        $title = $en ? 'Stone-skipping challenge: you won!' : 'Défi ricochets : vous avez gagné !';
+        $place = $rank === 1 ? ($en ? 'first place' : 'la première place') : ($en ? "place no. $rank" : "la place n° $rank");
+        $intro = $en
+            ? 'Hello '.$this->e($user->getName()).', with <strong>'.$score.' skips</strong> you took '.$place.' in the '.$label.' challenge. Here is your <strong>'.$a.'</strong> voucher, to enter in the cart (“promo code or gift card” field):'
+            : 'Bonjour '.$this->e($user->getName()).', avec <strong>'.$score.' ricochets</strong>, vous avez pris '.$place.' du défi de '.$label.'. Voici votre bon de <strong>'.$a.'</strong>, à saisir dans le panier (champ « code promo ou carte cadeau ») :';
+        $terms = $en
+            ? 'Single use'.($min ? ', from '.$min.' of items' : '').', valid until '.$until.'. A new challenge has already started…'
+            : 'Valable une fois'.($min ? ', dès '.$min.' d’articles' : '').', jusqu’au '.$until.'. Le défi du mois a déjà recommencé…';
+        $html = $this->layout('🏆 '.$title,
+            '<p>'.$intro.'</p>'
+            .'<p style="font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;padding:14px;border:2px dashed #c9a96e;border-radius:12px">'.$this->e($code).'</p>'
+            .'<p style="font-size:13px;color:#6b5f50">'.$terms.'</p>'
+            .$this->button($url, $en ? 'Visit the shop' : 'Découvrir la boutique'));
+        $text = strip_tags(html_entity_decode($intro))."\n\n$code\n".strip_tags($terms)."\n\n$url\n";
+
+        return $this->send($user->getEmail(), $user->getName(), '🏆 '.$title.' '.($en ? "Your $a voucher" : "Votre bon de $a"), $text, $html, direct: $direct);
+    }
+
     /** Galet caché trouvé : le bon d'achat du gagnant (montant fixe, minimum d'articles, date de fin) */
     public function sendHiddenPebbleReward(User $user, string $code, float $amount, float $minOrder, \DateTimeImmutable $endsAt, string $lang = 'fr', bool $direct = false): bool
     {

@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class SiteContent
 {
     /** Blocs de la page d'accueil que l'admin peut ordonner et masquer */
-    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'poll', 'hiddenPebble', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
+    public const HOME_SECTIONS = ['pebbleOfMonth', 'latest', 'poll', 'hiddenPebble', 'ricochet', 'giftFinder', 'paintStory', 'photos', 'reviews', 'travelers', 'trust', 'nextMarket', 'band'];
 
     public const DEFAULTS = [
         'hero' => [
@@ -32,7 +32,7 @@ final class SiteContent
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
         'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false,
             'animations' => true, 'seasonal' => false, 'realSize' => true, 'colorFilter' => true, 'showcase' => true, 'reviewsAutoplay' => true,
-            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false],
+            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false, 'ricochetChallenge' => false],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -93,6 +93,7 @@ final class SiteContent
             ['id' => 'latest', 'visible' => true],
             ['id' => 'poll', 'visible' => true],
             ['id' => 'hiddenPebble', 'visible' => true],
+            ['id' => 'ricochet', 'visible' => true],
             ['id' => 'giftFinder', 'visible' => true],
             ['id' => 'paintStory', 'visible' => true],
             ['id' => 'photos', 'visible' => true],
@@ -142,6 +143,8 @@ final class SiteContent
         // Mode vacances (option « vacation ») : dates de fermeture AAAA-MM-JJ (heure de Paris, incluses), bandeau annoncé
         // « announceDays » jours avant ; mode « delay » = commandes possibles, expédiées au retour ; « pause » = panier en pause
         // Touche de saison : « auto » = selon la date, sinon saison imposée (winter, spring, autumn)
+        // Défi ricochets du mois (option « ricochetChallenge ») : gagnants du mois, bon en euros, minimum d'articles, validité, lancers comptés par jour
+        'ricochetChallenge' => ['winners' => 1, 'amount' => 10, 'minOrder' => 25, 'validDays' => 30, 'dailyThrows' => 10],
         'seasonMode' => 'auto',
         // Galet caché (option « hiddenPebble ») : gagnants par semaine, bon en euros, minimum d'articles en euros, validité en jours,
         // page imposée (« auto » = tirée au sort chaque semaine)
@@ -515,6 +518,7 @@ final class SiteContent
                 'quickView' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'ricochet' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'hiddenPebble' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'ricochetChallenge' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'hiddenPebble' => new Assert\Collection(fields: [
                 'winners' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 gagnants.')],
@@ -522,6 +526,13 @@ final class SiteContent
                 'minOrder' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 0, max: 500, notInRangeMessage: 'Entre 0 et 500 €.')],
                 'validDays' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 7, max: 365, notInRangeMessage: 'Entre 7 et 365 jours.')],
                 'page' => new Assert\Choice(choices: ['auto', ...\App\Service\HiddenPebbleService::PAGES], message: 'Page inconnue.'),
+            ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'ricochetChallenge' => new Assert\Collection(fields: [
+                'winners' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 5, notInRangeMessage: 'Entre 1 et 5 gagnants.')],
+                'amount' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 1, max: 100, notInRangeMessage: 'Entre 1 et 100 €.')],
+                'minOrder' => [new Assert\Type('numeric', message: 'Montant attendu.'), new Assert\Range(min: 0, max: 500, notInRangeMessage: 'Entre 0 et 500 €.')],
+                'validDays' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 7, max: 365, notInRangeMessage: 'Entre 7 et 365 jours.')],
+                'dailyThrows' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 lancers.')],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'seasonMode' => new Assert\Choice(choices: ['auto', 'winter', 'spring', 'autumn'], message: 'Saison invalide.'),
             'vacation' => new Assert\Collection(fields: [

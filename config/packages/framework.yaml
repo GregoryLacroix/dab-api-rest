@@ -77,6 +77,11 @@ framework:
             policy: sliding_window
             limit: 300
             interval: '1 hour'
+        # Défi ricochets : lancers comptés (en plus de la limite quotidienne réglée dans le back-office)
+        ricochet:
+            policy: sliding_window
+            limit: 120
+            interval: '1 hour'
         # Calcul des frais de port au panier
         shipping_quote:
             policy: sliding_window
