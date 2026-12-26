@@ -32,7 +32,7 @@ final class SiteContent
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
         'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false,
             'animations' => true, 'seasonal' => false, 'realSize' => true, 'colorFilter' => true, 'showcase' => true, 'reviewsAutoplay' => true,
-            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false, 'ricochetChallenge' => false],
+            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false, 'ricochetChallenge' => false, 'colorMatch' => true],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -519,6 +519,7 @@ final class SiteContent
                 'ricochet' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'hiddenPebble' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'ricochetChallenge' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'colorMatch' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'hiddenPebble' => new Assert\Collection(fields: [
                 'winners' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 gagnants.')],
