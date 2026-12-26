@@ -6,9 +6,11 @@ use App\Service\ImageOptimizer;
 use App\Service\ValidationFailedException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -58,5 +60,29 @@ final class UploadController extends ApiController
         $file->move($dir, $name);
 
         return new JsonResponse(['src' => $base.$name], 201);
+    }
+
+    /**
+     * Outil de détourage du back-office : renvoie une photo déjà envoyée (/uploads/…) par l'API, pour que le navigateur
+     * puisse la retoucher (les fichiers de /uploads n'ont pas d'en-têtes CORS ; les réponses de l'API, si).
+     * ?src=https://…/uploads/abc-opt.webp (ou /uploads/abc-opt.webp)
+     */
+    #[Route('/api/admin/upload-file', name: 'api_admin_upload_file', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function file(Request $request, #[Autowire('%kernel.project_dir%/public/uploads')] string $dir): BinaryFileResponse
+    {
+        $path = (string) parse_url((string) $request->query->get('src', ''), \PHP_URL_PATH);
+        if (!preg_match('#^(?:.*?)/uploads/([A-Za-z0-9_\-/]+\.(?:jpe?g|png|webp|gif))$#', $path, $m) || str_contains($m[1], '..')) {
+            throw new NotFoundHttpException('Photo introuvable.');
+        }
+        $root = realpath($dir);
+        $file = realpath($dir.'/'.$m[1]);
+        if ($root === false || $file === false || !str_starts_with($file, $root.\DIRECTORY_SEPARATOR) || !is_file($file)) {
+            throw new NotFoundHttpException('Photo introuvable.');
+        }
+        $response = new BinaryFileResponse($file);
+        $response->headers->set('Cache-Control', 'private, max-age=300');
+
+        return $response;
     }
 }

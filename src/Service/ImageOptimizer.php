@@ -76,6 +76,7 @@ final class ImageOptimizer
         if ($scaled === false) {
             throw new \RuntimeException('Redimensionnement impossible.');
         }
+        imagealphablending($scaled, false); // garde la transparence (photos détourées)
         imagesavealpha($scaled, true);
 
         return $scaled;
