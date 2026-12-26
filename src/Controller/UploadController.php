@@ -69,7 +69,7 @@ final class UploadController extends ApiController
      */
     #[Route('/api/admin/upload-file', name: 'api_admin_upload_file', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function file(Request $request, #[Autowire('%kernel.project_dir%/public/uploads')] string $dir): BinaryFileResponse
+    public function uploadedFile(Request $request, #[Autowire('%kernel.project_dir%/public/uploads')] string $dir): BinaryFileResponse
     {
         $path = (string) parse_url((string) $request->query->get('src', ''), \PHP_URL_PATH);
         if (!preg_match('#^(?:.*?)/uploads/([A-Za-z0-9_\-/]+\.(?:jpe?g|png|webp|gif))$#', $path, $m) || str_contains($m[1], '..')) {
