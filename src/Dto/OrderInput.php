@@ -60,7 +60,12 @@ final class OrderInput
             $r = is_array($r) ? $r : [];
             $c = is_array($r['custom'] ?? null) ? $r['custom'] : [];
             $clean = fn (mixed $v): ?string => is_string($v) && trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v)) !== '' ? trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $v))) : null;
-            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => ['name' => $clean($c['name'] ?? null), 'color' => $clean($c['color'] ?? null), 'theme' => $clean($c['theme'] ?? null), 'note' => $clean($c['note'] ?? null)]];
+            $custom = ['name' => $clean($c['name'] ?? null), 'color' => $clean($c['color'] ?? null), 'theme' => $clean($c['theme'] ?? null), 'note' => $clean($c['note'] ?? null)];
+            if (is_array($c['mandala'] ?? null)) { // galet « Mon mandala unique » : prénom, date, palette, couleur du galet
+                $m = $c['mandala'];
+                $custom['mandala'] = ['name' => $clean($m['name'] ?? null), 'date' => $clean($m['date'] ?? null), 'palette' => $clean($m['palette'] ?? null), 'stone' => $clean($m['stone'] ?? null)];
+            }
+            $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => $custom];
         }
 
         return $in;

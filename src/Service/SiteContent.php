@@ -145,6 +145,8 @@ final class SiteContent
         // Touche de saison : « auto » = selon la date, sinon saison imposée (winter, spring, autumn)
         // Défi ricochets du mois (option « ricochetChallenge ») : gagnants du mois, bon en euros, minimum d'articles, validité, lancers comptés par jour
         'ricochetChallenge' => ['winners' => 1, 'amount' => 10, 'minOrder' => 25, 'validDays' => 30, 'dailyThrows' => 10],
+        // « Mon mandala unique » : produits (tailles) qui se commandent avec un mandala depuis sa page
+        'mandalaProducts' => [],
         'seasonMode' => 'auto',
         // Galet caché (option « hiddenPebble ») : gagnants par semaine, bon en euros, minimum d'articles en euros, validité en jours,
         // page imposée (« auto » = tirée au sort chaque semaine)
@@ -228,6 +230,12 @@ final class SiteContent
      *
      * @return array{state: string, from: string, to: string, reopens: string, mode: string, pause: bool}
      */
+    /** @return int[] produits qui se commandent avec un mandala (« Mon mandala unique ») */
+    public function mandalaProductIds(): array
+    {
+        return array_values(array_filter(array_map('intval', (array) ($this->get()['mandalaProducts'] ?? [])), static fn (int $id) => $id > 0));
+    }
+
     public function vacation(?\DateTimeImmutable $now = null): array
     {
         $c = $this->get();
@@ -537,6 +545,8 @@ final class SiteContent
                 'validDays' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 7, max: 365, notInRangeMessage: 'Entre 7 et 365 jours.')],
                 'dailyThrows' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 lancers.')],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
+            'mandalaProducts' => [new Assert\Type('array', message: 'Liste attendue.'), new Assert\Count(max: 6, maxMessage: '6 produits au maximum.'),
+                new Assert\All([new Assert\Type('int', message: 'Produit invalide.'), new Assert\Positive(message: 'Produit invalide.')])],
             'seasonMode' => new Assert\Choice(choices: ['auto', 'winter', 'spring', 'autumn'], message: 'Saison invalide.'),
             'vacation' => new Assert\Collection(fields: [
                 'from' => [new Assert\Type('string', message: 'Texte attendu.'), new Assert\Regex(pattern: '~^(\d{4}-\d{2}-\d{2})?$~', message: 'Date invalide.')],

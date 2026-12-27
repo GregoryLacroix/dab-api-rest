@@ -169,6 +169,10 @@ final class OrderService
     private function personalize(Product $product, array $custom, string $locale, int $index): array
     {
         $en = $locale === 'en';
+        $isMandala = \in_array($product->getId(), $this->content->mandalaProductIds(), true);
+        if ($isMandala || isset($custom['mandala'])) {
+            return [0, $this->mandala($product, $isMandala, $custom['mandala'] ?? null, $en, $index)];
+        }
         $name = $custom['name'] ?? null;
         $color = $custom['color'] ?? null;
         $mystery = $this->mystery($product, $custom, $en, $index); // galet mystère : thème choisi (+ précision)
@@ -229,6 +233,53 @@ final class OrderService
         }
 
         return [$product->getCustomSurchargeCents(), ['name' => $name, 'color' => $color] + ($mystery ?? []) + ['summary' => implode(' · ', $parts)]];
+    }
+
+    /** Palettes et couleurs de galet de « Mon mandala unique » (mêmes clés que le site) */
+    public const MANDALA_PALETTES = ['pastel' => ['Pastel', 'Pastel'], 'ocean' => ['Océan', 'Ocean'], 'terre' => ['Terre', 'Earth'], 'foret' => ['Forêt', 'Forest'], 'nuit' => ['Nuit', 'Night']];
+    public const MANDALA_STONES = ['ardoise' => ['Ardoise', 'Slate'], 'galet' => ['Galet naturel', 'Natural pebble'], 'lagon' => ['Lagon', 'Lagoon'], 'nuit' => ['Bleu nuit', 'Midnight blue'], 'noir' => ['Noir', 'Black']];
+
+    /**
+     * Galet « Mon mandala unique » : seuls les produits choisis dans le back-office l'acceptent, et ils l'exigent.
+     * Le dessin se recalcule à l'identique à partir du prénom et de la date ; on enregistre ces choix avec la commande.
+     *
+     * @return array{name: null, color: null, mandala: array{name: string, date: ?string, palette: string, stone: string}, summary: string}
+     */
+    private function mandala(Product $product, bool $isMandala, ?array $m, bool $en, int $index): array
+    {
+        if (!$isMandala || !$this->content->isEnabled('mandala')) {
+            throw new ValidationFailedException(["items.$index.custom" => 'Ce produit ne se commande pas avec un mandala.']);
+        }
+        if ($m === null) {
+            throw new ValidationFailedException(["items.$index.custom" => 'Créez d’abord votre mandala sur la page « Mon mandala unique ».']);
+        }
+        $errors = [];
+        $name = $m['name'] ?? null;
+        if ($name === null) {
+            $errors["items.$index.custom.mandala.name"] = 'Indiquez le prénom du mandala.';
+        } elseif (mb_strlen($name) > 30) {
+            $errors["items.$index.custom.mandala.name"] = 'Le prénom est trop long (30 caractères maximum).';
+        }
+        $date = $m['date'] ?? null;
+        if ($date !== null && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || \DateTimeImmutable::createFromFormat('!Y-m-d', $date)?->format('Y-m-d') !== $date)) {
+            $errors["items.$index.custom.mandala.date"] = 'Date invalide.';
+        }
+        $palette = $m['palette'] ?? 'pastel';
+        $stone = $m['stone'] ?? 'lagon';
+        if (!isset(self::MANDALA_PALETTES[$palette]) || !isset(self::MANDALA_STONES[$stone])) {
+            $errors["items.$index.custom.mandala"] = 'Couleurs du mandala inconnues.';
+        }
+        if ($errors !== []) {
+            throw new ValidationFailedException($errors);
+        }
+        $l = $en ? 1 : 0;
+        $parts = [($en ? 'Mandala: ' : 'Mandala : ').$name];
+        if ($date !== null) {
+            $parts[] = (new \DateTimeImmutable($date))->format($en ? 'd M Y' : 'd/m/Y');
+        }
+        $parts[] = self::MANDALA_PALETTES[$palette][$l].', '.($en ? 'pebble ' : 'galet ').mb_strtolower(self::MANDALA_STONES[$stone][$l]);
+
+        return ['name' => null, 'color' => null, 'mandala' => ['name' => $name, 'date' => $date, 'palette' => $palette, 'stone' => $stone], 'summary' => implode(' · ', $parts)];
     }
 
     /**
