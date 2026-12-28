@@ -34,7 +34,7 @@ final class ShareController
         // Aperçu en anglais : texte anglais s'il est renseigné, sinon le français
         $title = ($lang === 'en' ? $product->getNameEn() : null) ?? $product->getName();
         $text = ($lang === 'en' ? $product->getDescriptionEn() : null) ?? $product->getDescription();
-        $description = trim(mb_strimwidth(preg_replace('/\s+/', ' ', $text) ?? '', 0, 200, '…'));
+        $description = trim(mb_strimwidth(preg_replace('/\s+/', ' ', self::plain($text)) ?? '', 0, 200, '…'));
         if ($description === '') {
             $description = $lang === 'en' ? 'Hand-painted pebble, unique piece.' : 'Galet peint à la main, pièce unique.';
         }
@@ -95,5 +95,15 @@ HTML;
         }
 
         return $front.'/og-default.jpg';
+    }
+
+    /** Description sans la mise en forme du back-office (**gras**, *italique*, ### titre, - liste, > citation, [lien](url)) */
+    public static function plain(string $text): string
+    {
+        $text = preg_replace('/^\s*(#{1,6}\s+|[-*]\s+|\d+[.)]\s+|>\s?)/m', '', $text) ?? $text;
+        $text = preg_replace('/!?\[([^\]\n]*)\]\([^)\s]*\)/', '$1', $text) ?? $text;
+        $text = preg_replace('/\*\*([^*\n]+)\*\*/', '$1', $text) ?? $text;
+
+        return preg_replace('/\*([^*\s][^*\n]*)\*/', '$1', $text) ?? $text;
     }
 }
