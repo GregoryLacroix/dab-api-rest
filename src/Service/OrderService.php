@@ -169,6 +169,12 @@ final class OrderService
     private function personalize(Product $product, array $custom, string $locale, int $index): array
     {
         $en = $locale === 'en';
+        $isLetters = \in_array($product->getId(), $this->content->letterProductIds(), true);
+        if ($isLetters || isset($custom['letters'])) {
+            $letters = $this->letters($isLetters, $custom['letters'] ?? null, $en, $index);
+            // prix par galet : la ligne vaut le prix du produit × le nombre de galets
+            return [$product->getPriceCents() * ($letters['letters']['count'] - 1), $letters];
+        }
         $isMandala = \in_array($product->getId(), $this->content->mandalaProductIds(), true);
         if ($isMandala || isset($custom['mandala'])) {
             return [0, $this->mandala($product, $isMandala, $custom['mandala'] ?? null, $en, $index)];
@@ -233,6 +239,63 @@ final class OrderService
         }
 
         return [$product->getCustomSurchargeCents(), ['name' => $name, 'color' => $color] + ($mystery ?? []) + ['summary' => implode(' · ', $parts)]];
+    }
+
+    /** « Mon prénom en galets » : palettes, décors et limites (mêmes règles que services/nameStones.js) */
+    public const LETTERS_PALETTES = ['pastel' => ['Pastel', 'Pastel'], 'arcenciel' => ['Arc-en-ciel', 'Rainbow'], 'ocean' => ['Océan', 'Ocean'], 'terre' => ['Terre', 'Earth'], 'nuit' => ['Galets noirs', 'Black pebbles'], 'naturel' => ['Galets naturels', 'Natural pebbles']];
+    public const LETTERS_DECORS = ['dots' => ['bordure de points', 'dotted border'], 'plain' => ['lettres seules', 'letters only']];
+    public const LETTERS_MAX = 14;
+
+    /** Texte nettoyé comme sur le site : majuscules, lettres/chiffres/♥/&, espaces, tirets et apostrophes */
+    public static function lettersText(string $raw): string
+    {
+        $s = str_replace(['’', '`', '<3'], ["'", "'", '♥'], $raw);
+        $s = mb_strtoupper($s, 'UTF-8');
+        $s = (string) preg_replace("/[^\p{L}\p{N}♥& '-]/u", '', $s);
+
+        return trim((string) preg_replace('/\s+/u', ' ', $s));
+    }
+
+    /** Nombre de galets : une lettre, un chiffre, un ♥ ou un & chacun */
+    public static function lettersCount(string $text): int
+    {
+        return (int) preg_match_all('/[\p{L}\p{N}♥&]/u', $text);
+    }
+
+    /**
+     * Ligne « Mon prénom en galets » : seuls les produits choisis dans le back-office l'acceptent (prix = prix d'un galet).
+     *
+     * @return array{name: null, color: null, letters: array{text: string, count: int, palette: string, decor: string}, summary: string}
+     */
+    private function letters(bool $isLetters, ?array $m, bool $en, int $index): array
+    {
+        if (!$isLetters || !$this->content->isEnabled('nameStones')) {
+            throw new ValidationFailedException(["items.$index.custom" => 'Ce produit ne se commande pas en prénom de galets.']);
+        }
+        if ($m === null) {
+            throw new ValidationFailedException(["items.$index.custom" => 'Composez d’abord votre prénom sur la page « Mon prénom en galets ».']);
+        }
+        $text = self::lettersText((string) ($m['text'] ?? ''));
+        $count = self::lettersCount($text);
+        $palette = $m['palette'] ?? 'pastel';
+        $decor = $m['decor'] ?? 'dots';
+        $errors = [];
+        if ($count === 0) {
+            $errors["items.$index.custom.letters.text"] = 'Indiquez le prénom ou le mot à écrire.';
+        } elseif ($count > self::LETTERS_MAX || mb_strlen($text) > 24) {
+            $errors["items.$index.custom.letters.text"] = 'Le texte est trop long ('.self::LETTERS_MAX.' galets maximum).';
+        }
+        if (!isset(self::LETTERS_PALETTES[$palette]) || !isset(self::LETTERS_DECORS[$decor])) {
+            $errors["items.$index.custom.letters"] = 'Couleurs ou décor inconnus.';
+        }
+        if ($errors !== []) {
+            throw new ValidationFailedException($errors);
+        }
+        $l = $en ? 1 : 0;
+        $summary = ($en ? 'Name in pebbles: ' : 'Prénom en galets : ').$text.' ('.$count.' '.($en ? ($count > 1 ? 'pebbles' : 'pebble') : ($count > 1 ? 'galets' : 'galet')).') · '
+            .self::LETTERS_PALETTES[$palette][$l].', '.self::LETTERS_DECORS[$decor][$l];
+
+        return ['name' => null, 'color' => null, 'letters' => ['text' => $text, 'count' => $count, 'palette' => $palette, 'decor' => $decor], 'summary' => $summary];
     }
 
     /** Palettes et couleurs de galet de « Mon mandala unique » (mêmes clés que le site) */

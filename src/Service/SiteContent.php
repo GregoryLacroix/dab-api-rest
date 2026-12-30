@@ -32,7 +32,7 @@ final class SiteContent
         // workshops : ateliers de peinture (page /ateliers, réservations) ; activés par défaut, comme avant cette option
         'features' => ['quotes' => true, 'workshops' => true, 'realisations' => true, 'agenda' => false, 'blog' => false, 'customerPhotos' => false, 'referral' => false, 'travelers' => false, 'certificates' => false, 'giftFinder' => false, 'progress' => false, 'mystery' => false, 'reminders' => false, 'monthlyPebble' => false, 'muralSimulator' => false, 'giftMessages' => false, 'collection' => false, 'polls' => false, 'vacation' => false,
             'animations' => true, 'seasonal' => false, 'realSize' => true, 'colorFilter' => true, 'showcase' => true, 'reviewsAutoplay' => true,
-            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false, 'ricochetChallenge' => false, 'colorMatch' => true, 'staging' => true, 'mandala' => true, 'coloring' => true],
+            'stickyBuy' => true, 'recentlyViewed' => true, 'heroInteractive' => true, 'quickView' => true, 'ricochet' => true, 'hiddenPebble' => false, 'ricochetChallenge' => false, 'colorMatch' => true, 'staging' => true, 'mandala' => true, 'coloring' => true, 'nameStones' => true],
         // Certificats d'authenticité : technique indiquée par défaut et signature (prénom de l'artiste)
         // Trouveur de cadeau : questions (réponses reliées à des catégories et/ou à des mots-clés cherchés dans les fiches produits), budget, personnalisation
         'giftFinder' => [
@@ -147,6 +147,8 @@ final class SiteContent
         'ricochetChallenge' => ['winners' => 1, 'amount' => 10, 'minOrder' => 25, 'validDays' => 30, 'dailyThrows' => 10],
         // « Mon mandala unique » : produits (tailles) qui se commandent avec un mandala depuis sa page
         'mandalaProducts' => [],
+        // « Mon prénom en galets » : produits (tailles) vendus au galet, commandés depuis sa page
+        'letterProducts' => [],
         'seasonMode' => 'auto',
         // Galet caché (option « hiddenPebble ») : gagnants par semaine, bon en euros, minimum d'articles en euros, validité en jours,
         // page imposée (« auto » = tirée au sort chaque semaine)
@@ -230,6 +232,12 @@ final class SiteContent
      *
      * @return array{state: string, from: string, to: string, reopens: string, mode: string, pause: bool}
      */
+    /** @return int[] produits vendus au galet depuis « Mon prénom en galets » */
+    public function letterProductIds(): array
+    {
+        return array_values(array_filter(array_map('intval', (array) ($this->get()['letterProducts'] ?? [])), static fn (int $id) => $id > 0));
+    }
+
     /** @return int[] produits qui se commandent avec un mandala (« Mon mandala unique ») */
     public function mandalaProductIds(): array
     {
@@ -531,6 +539,7 @@ final class SiteContent
                 'staging' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'mandala' => new Assert\Type('bool', message: 'Booléen attendu.'),
                 'coloring' => new Assert\Type('bool', message: 'Booléen attendu.'),
+                'nameStones' => new Assert\Type('bool', message: 'Booléen attendu.'),
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'hiddenPebble' => new Assert\Collection(fields: [
                 'winners' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 gagnants.')],
@@ -547,6 +556,8 @@ final class SiteContent
                 'dailyThrows' => [new Assert\Type('int', message: 'Nombre entier attendu.'), new Assert\Range(min: 1, max: 50, notInRangeMessage: 'Entre 1 et 50 lancers.')],
             ], extraFieldsMessage: $extra, missingFieldsMessage: $missing),
             'mandalaProducts' => [new Assert\Type('array', message: 'Liste attendue.'), new Assert\Count(max: 6, maxMessage: '6 produits au maximum.'),
+                new Assert\All([new Assert\Type('int', message: 'Produit invalide.'), new Assert\Positive(message: 'Produit invalide.')])],
+            'letterProducts' => [new Assert\Type('array', message: 'Liste attendue.'), new Assert\Count(max: 4, maxMessage: '4 produits au maximum.'),
                 new Assert\All([new Assert\Type('int', message: 'Produit invalide.'), new Assert\Positive(message: 'Produit invalide.')])],
             'seasonMode' => new Assert\Choice(choices: ['auto', 'winter', 'spring', 'autumn'], message: 'Saison invalide.'),
             'vacation' => new Assert\Collection(fields: [

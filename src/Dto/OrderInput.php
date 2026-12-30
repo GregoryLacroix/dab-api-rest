@@ -65,6 +65,10 @@ final class OrderInput
                 $m = $c['mandala'];
                 $custom['mandala'] = ['name' => $clean($m['name'] ?? null), 'date' => $clean($m['date'] ?? null), 'palette' => $clean($m['palette'] ?? null), 'stone' => $clean($m['stone'] ?? null)];
             }
+            if (is_array($c['letters'] ?? null)) { // « Mon prénom en galets » : texte (un galet par lettre), palette, décor
+                $m = $c['letters'];
+                $custom['letters'] = ['text' => is_string($m['text'] ?? null) ? mb_substr((string) $m['text'], 0, 60) : null, 'palette' => $clean($m['palette'] ?? null), 'decor' => $clean($m['decor'] ?? null)];
+            }
             $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => $custom];
         }
 
