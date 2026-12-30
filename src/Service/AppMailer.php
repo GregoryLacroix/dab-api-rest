@@ -1284,7 +1284,8 @@ final class AppMailer
 ".($en ? 'See my progress book: ' : 'Voir mon carnet de suivi : ').$url."
 ";
 
-        return $this->send($book->getEmail(), $book->getCustomerName(), $title, $text, $html);
+        // envoi immédiat (geste du back-office, résultat affiché) plutôt que par la file d'attente
+        return $this->send($book->getEmail(), $book->getCustomerName(), $title, $text, $html, direct: true);
     }
 
     /** « Vos galets chez vous » : nouvelle photo de client à valider */

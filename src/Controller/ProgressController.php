@@ -99,7 +99,12 @@ final class ProgressController extends ApiController
         $notify = \in_array($request->request->get('notify'), ['1', 'true', 'on'], true);
         $entry = $this->service->addEntry((string) $request->request->get('ref', ''), $request->request->all(), $request->files->get('photo'), $notify);
 
-        return new JsonResponse($entry->getBook()->toAdminArray(), 201);
+        $book = $entry->getBook()->toAdminArray();
+        if ($notify && $entry->getNotifiedAt() === null) {
+            $book['mailError'] = $this->service->lastMailError() ?? 'L’e-mail n’a pas pu être envoyé.';
+        }
+
+        return new JsonResponse($book, 201);
     }
 
     #[Route('/api/admin/progress/entries/{id}', name: 'api_admin_progress_entries_update', requirements: ['id' => '\d+'], methods: ['PUT'])]
@@ -118,7 +123,9 @@ final class ProgressController extends ApiController
     {
         $entry = $this->entry($id);
 
-        return new JsonResponse(['sent' => $this->service->notify($entry), 'book' => $entry->getBook()->toAdminArray()]);
+        $sent = $this->service->notify($entry);
+
+        return new JsonResponse(['sent' => $sent, 'error' => $sent ? null : $this->service->lastMailError(), 'book' => $entry->getBook()->toAdminArray()]);
     }
 
     #[Route('/api/admin/progress/entries/{id}', name: 'api_admin_progress_entries_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]

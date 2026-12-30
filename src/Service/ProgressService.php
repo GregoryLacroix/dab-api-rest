@@ -142,7 +142,13 @@ final class ProgressService
         return $entry;
     }
 
-    /** E-mail « nouvelle étape » au client */
+    /** Raison du dernier échec d'envoi (affichée dans le back-office) */
+    public function lastMailError(): ?string
+    {
+        return $this->mailer->lastError();
+    }
+
+    /** E-mail « nouvelle étape » au client (envoi immédiat : le résultat est connu tout de suite) */
     public function notify(ProgressEntry $entry): bool
     {
         $ok = $this->mailer->sendProgressEntry($entry);
