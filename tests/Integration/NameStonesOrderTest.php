@@ -43,6 +43,7 @@ final class NameStonesOrderTest extends KernelTestCase
             [$letter->getId(), ['letters' => ['text' => '!!']], 'items.0.custom.letters.text'],
             [$letter->getId(), ['letters' => ['text' => 'Maximilienneeeee']], 'items.0.custom.letters.text'],
             [$letter->getId(), ['letters' => ['text' => 'Léa', 'palette' => 'fluo']], 'items.0.custom.letters'],
+            [$letter->getId(), ['letters' => ['text' => 'Léa', 'font' => 'gothique']], 'items.0.custom.letters'],
         ] as [$id, $custom, $key]) {
             try {
                 $orders->create($this->order($id, $custom), null);
@@ -52,11 +53,11 @@ final class NameStonesOrderTest extends KernelTestCase
             }
         }
 
-        $placed = $orders->create($this->order($letter->getId(), ['letters' => ['text' => 'tom <3 inès', 'palette' => 'nuit', 'decor' => 'dots']]), null);
+        $placed = $orders->create($this->order($letter->getId(), ['letters' => ['text' => 'tom <3 inès', 'palette' => 'nuit', 'decor' => 'dots', 'font' => 'elegante']]), null);
         $order = $this->reload($placed->order);
         $item = $order->getItems()[0];
-        self::assertSame(['text' => 'TOM ♥ INÈS', 'count' => 8, 'palette' => 'nuit', 'decor' => 'dots'], $item['custom']['letters']);
-        self::assertSame('Prénom en galets : TOM ♥ INÈS (8 galets) · Galets noirs, bordure de points', $item['custom']['summary']);
+        self::assertSame(['text' => 'TOM ♥ INÈS', 'count' => 8, 'palette' => 'nuit', 'decor' => 'dots', 'font' => 'elegante'], $item['custom']['letters']);
+        self::assertSame('Prénom en galets : TOM ♥ INÈS (8 galets) · Galets noirs, lettres élégantes, bordure de points', $item['custom']['summary']);
         self::assertSame(6400, $order->getTotalCents()); // 8 galets × 8 €
     }
 

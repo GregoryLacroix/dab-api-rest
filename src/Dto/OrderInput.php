@@ -67,7 +67,7 @@ final class OrderInput
             }
             if (is_array($c['letters'] ?? null)) { // « Mon prénom en galets » : texte (un galet par lettre), palette, décor
                 $m = $c['letters'];
-                $custom['letters'] = ['text' => is_string($m['text'] ?? null) ? mb_substr((string) $m['text'], 0, 60) : null, 'palette' => $clean($m['palette'] ?? null), 'decor' => $clean($m['decor'] ?? null)];
+                $custom['letters'] = ['text' => is_string($m['text'] ?? null) ? mb_substr((string) $m['text'], 0, 60) : null, 'palette' => $clean($m['palette'] ?? null), 'decor' => $clean($m['decor'] ?? null), 'font' => $clean($m['font'] ?? null)];
             }
             $in->items[] = ['productId' => $r['productId'] ?? null, 'qty' => $r['qty'] ?? null, 'custom' => $custom];
         }
