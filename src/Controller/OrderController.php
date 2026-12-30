@@ -18,6 +18,8 @@ use App\Service\TrackingLinks;
 use App\Service\OrderService;
 use App\Service\PaymentService;
 use App\Service\ValidationFailedException;
+use App\Service\ProgressService;
+use App\Repository\ProgressBookRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -43,6 +45,8 @@ final class OrderController extends ApiController
         private readonly DiscountService $discounts,
         private readonly AppMailer $mailer,
         private readonly ApiValidator $validator,
+        private readonly ProgressBookRepository $progressBooks,
+        private readonly ProgressService $progress,
         #[Autowire(service: 'limiter.order')] private readonly RateLimiterFactory $orderLimiter,
         #[Autowire(service: 'limiter.order_track')] private readonly RateLimiterFactory $trackLimiter,
         private readonly ?GiftMessageRepository $giftMessages = null,
@@ -108,7 +112,31 @@ final class OrderController extends ApiController
                 'carrier' => $order->getCarrier(), 'number' => $order->getTrackingNumber(), 'url' => $url,
                 'shippedAt' => $order->toArray()['tracking']['shippedAt'],
             ],
+            'progress' => $this->progressSummary($order),
         ]);
+    }
+
+    /**
+     * « Sur l'établi » : le carnet de suivi de la commande, s'il a déjà des étapes (lien secret, nombre d'étapes, dernière photo).
+     *
+     * @return array{token: string, count: int, image: ?string, updatedAt: string}|null
+     */
+    private function progressSummary(Order $order): ?array
+    {
+        $book = $this->progress->isEnabled() ? $this->progressBooks->forOrder($order) : null;
+        $entries = $book?->getEntries() ?? [];
+        if ($book === null || $entries === []) {
+            return null;
+        }
+        $image = null;
+        foreach (array_reverse($entries) as $entry) {
+            if ($entry->getImage() !== null) {
+                $image = $entry->getImage();
+                break;
+            }
+        }
+
+        return ['token' => $book->getToken(), 'count' => \count($entries), 'image' => $image, 'updatedAt' => end($entries)->getCreatedAt()->format(\DATE_ATOM)];
     }
 
     // Back-office "Commandes" : ?status=payée &q=martin &page=1 &perPage=10
